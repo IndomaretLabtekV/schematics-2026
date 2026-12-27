@@ -1,0 +1,751 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[indonesian]{babel}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs,array,multirow}
+\usepackage{longtable}
+\usepackage{textcomp,xcolor,tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,backgrounds,shapes.geometric,decorations.pathreplacing}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{figures/}}
+\definecolor{kblue}{HTML}{1F3A93}
+\definecolor{pA}{HTML}{E8F1FB}
+\definecolor{pB}{HTML}{E9F6EE}
+\definecolor{pC}{HTML}{FDF0E6}
+\newcommand{\as}[1]{\textit{#1}}
+\newcommand{\tool}[1]{\textbf{\texttt{#1}}}
+\newcommand{\prisma}{\textsc{Prisma}}
+\newcommand{\unk}{\texttt{Unknown}}
+\newcommand{\B}{\mathrm{B}}
+\newcommand{\C}{\mathrm{C}}
+\newcommand{\K}{\mathrm{K}}
+\newcommand{\U}{\mathrm{U}}
+\newcommand{\R}{\mathbf{R}}
+\newcommand{\E}{\mathbf{E}}
+% Table row fragments use primitive input: no trailing LaTeX file hooks in alignments.
+\makeatletter
+\newcommand{\inputrows}[1]{\@@input{#1}}
+\makeatother
+\addto\captionsindonesian{\renewcommand{\abstractname}{Intisari}}
+\renewcommand{\IEEEkeywordsname}{Kata Kunci}
+\newcommand{\footertext}{\footnotesize\color{gray}R. Putra dkk.: \textit{Klasifikasi Suara Burung Open-Set Berbasis \prisma{}}}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\color{kblue}\textbf{NPC DSC 2026}}
+\fancyfoot[L]{\footertext}
+\fancyfoot[R]{\footnotesize\color{kblue}\thepage}
+\renewcommand{\headrule}{{\color{kblue}\hrule height 0.6pt}}
+\renewcommand{\footrule}{{\color{kblue!50}\hrule height 0.4pt}}
+\renewcommand{\headrulewidth}{0.6pt}
+\renewcommand{\footrulewidth}{0.4pt}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[L]{\footertext}\fancyfoot[R]{\footnotesize\color{kblue}\thepage}}
+
+\begin{document}
+\title{\prisma{}: Klasifikasi Suara Burung \as{Open-Set} Berbasis \as{Perch-label Representation with Iterative Self-training and Margin-based Abstention}}
+\author{\IEEEauthorblockN{Riantama Putra}
+\IEEEauthorblockA{\textit{Sistem dan Teknologi Informasi}\\
+\textit{Institut Teknologi Bandung}\\Bandung, Indonesia\\18224061@std.stei.itb.ac.id}
+\and
+\IEEEauthorblockN{Athilla Zaidan Zidna Fann}
+\IEEEauthorblockA{\textit{Teknik Informatika}\\
+\textit{Institut Teknologi Bandung}\\Bandung, Indonesia\\13524068@std.stei.itb.ac.id}
+\and
+\IEEEauthorblockN{Nicholas Wise Saragih Sumbayak}
+\IEEEauthorblockA{\textit{Teknik Informatika}\\
+\textit{Institut Teknologi Bandung}\\Bandung, Indonesia\\13524037@std.stei.itb.ac.id}}
+\maketitle
+\thispagestyle{plain}
+
+\begin{abstract}
+Sistem klasifikasi suara burung pada kondisi \as{open-set} harus mengenali spesies yang tersedia pada data latih sekaligus menolak spesies lain yang tidak pernah dilihat. Tantangan ini diperberat oleh ketiadaan contoh latih berlabel \unk{}, ketimpangan kelas hingga 13,5 kali, dan hanya 14 sumber rekaman independen di balik 1.826 klip latih. Penelitian ini mengusulkan \prisma{} (\as{Perch-label Representation with Iterative Self-training and Margin-based Abstention}), sebuah \as{pipeline} berbasis \as{foundation model} bioakustik Perch 2.0 beku yang memisahkan keputusan identitas kelas dari keputusan penolakan. Arsitektur yang diusulkan memadukan \as{embedding} Perch dengan ruang logit 9.706 spesies burung sebagai representasi, regresi logistik berbobot seimbang sebagai kepala klasifikasi, serta penolakan berbasis \as{margin} terhadap ekor empiris jarak tetangga yang dikalibrasi dengan \as{leave-one-group-out}. Keputusan kemudian diperhalus melalui konsistensi tetangga pada data uji tanpa label dan \as{self-training} bertahap yang menambahkan veto Cendrawasih, pemulihan kelas langka, pembobotan seimbang sumber, dan penerimaan konsensus dua pandangan fitur, lalu diakhiri pembatasan proksi genus pada spesies yang pernah muncul di data latih. Evaluasi menggunakan validasi bersarang berbasis komponen sumber rekaman. Hasil eksperimen menunjukkan bahwa \prisma{} mencapai \as{F1-Macro} 0,926 pada kelas dikenal dan 0,812 pada proksi \as{open-set}, serta \as{F1-Macro} 0,91429 pada papan peringkat publik kompetisi. Studi ablasi menunjukkan bahwa ruang label Perch dan \as{self-training} dengan veto memberikan kontribusi terbesar, sedangkan prapemrosesan tambahan seperti \as{high-pass filter} dan pembuangan \as{window} senyap tidak memperbaiki kinerja.
+\end{abstract}
+\begin{IEEEkeywords}
+bioakustik, klasifikasi \as{open-set}, Perch 2.0, \as{self-training}, penolakan berbasis jarak, validasi berbasis sumber
+\end{IEEEkeywords}
+
+\section{Pendahuluan}
+Pemantauan biodiversitas melalui rekaman suara memungkinkan survei satwa dalam skala luas tanpa kehadiran pengamat di lapangan. Representasi audio pralatih telah memindahkan pengetahuan dari jutaan rekaman burung ke tugas bioakustik dengan data berlabel yang sedikit \cite{ghani,perch2}. Namun, sistem yang hanya dilatih pada beberapa spesies tetap akan memaksakan setiap suara masuk ke salah satu spesies tersebut. Pada tugas \as{open-set}, kemampuan menolak suara di luar kelas latih menjadi bagian dari keputusan, bukan tambahan setelah klasifikasi \cite{scheirer}.
+
+\textbf{Latar Belakang}. Tantangan NPC DSC 2026 bersumber dari empat kondisi yang terjadi bersamaan: (1) keluaran uji mencakup kelas \unk{}, tetapi data latih hanya berisi tiga spesies, yaitu Bondol Jawa, Cendrawasih, dan Kutilang; (2) distribusi kelas sangat tidak seimbang, dengan Bondol Jawa 13,5 kali lebih banyak daripada Cendrawasih; (3) 1.826 klip latih hanya berasal dari 14 komponen sumber rekaman independen sehingga jumlah klip melebih-lebihkan keragaman data; dan (4) terdapat pergeseran latih--uji, karena data uji memuat banyak spesies lain serta sumber rekaman baru. Pendekatan \as{closed-set} konvensional akan memaksa spesies asing masuk ke kelas yang dikenal, sedangkan \as{fine-tuning} jaringan pada 14 sumber berisiko \as{overfitting} dan menghapus pengetahuan spesies yang justru dibutuhkan untuk penolakan.
+
+\textbf{Tujuan, Manfaat, dan Kontribusi}. Penelitian ini bertujuan membangun sistem klasifikasi suara burung \as{open-set} yang \as{robust} terhadap kelas langka dan pergeseran sumber dengan memanfaatkan \as{foundation model} bioakustik tanpa pelatihan ulang. Kontribusi teknis penelitian ini meliputi:
+\begin{itemize}
+\item \textbf{Representasi \as{Perch-label}} yang menggabungkan \as{embedding} dan ruang logit spesies burung Perch 2.0 sebagai fitur klasifikasi sekaligus ruang jarak kebaruan;
+\item \textbf{Penolakan berbasis \as{margin}} yang membandingkan jarak tetangga di ruang label dengan ekor empiris jarak \as{leave-one-group-out} (LOGO), dilengkapi ambang per kelas, koreksi prior Cendrawasih, dan proksi genus;
+\item \textbf{\as{Self-training} bertahap} yang memakai konsistensi tetangga sebagai \as{teacher} dan beberapa \as{student} untuk veto serta pemulihan terbatas, bukan untuk mengganti seluruh keluaran;
+\item \textbf{Protokol validasi bersarang berbasis sumber} yang menutup akses label evaluasi selama pelatihan, kalibrasi, dan pelabelan semu.
+\end{itemize}
+
+\textbf{Batasan Masalah}. Penelitian ini dibatasi pada data kompetisi resmi. Pengode Perch 2.0 digunakan dalam varian CPU resmi dan tidak dilatih ulang. Sistem dioptimalkan untuk \as{F1-Macro} empat kelas. Papan peringkat privat belum dibuka saat laporan ditulis sehingga skor publik merupakan satu-satunya tolok ukur eksternal. Beberapa ambang dan aturan keluaran ditetapkan dengan bantuan skor publik; karena itu, kenaikan publik tidak otomatis menjamin kinerja privat.
+
+\section{Kajian Pustaka}
+\textbf{Representasi Pralatih untuk Bioakustik}. Ghani dkk. \cite{ghani} menunjukkan bahwa \as{embedding} pengklasifikasi suara burung dapat dipindahkan ke berbagai tugas bioakustik dan mengungguli model audio umum. Perch 2.0 \cite{perch2} memperluas pendekatan tersebut melalui prapelatihan multi-takson dan keluaran hampir 15 ribu kelas. Pada penelitian ini, Perch tidak dilatih ulang. \as{Embedding}-nya dipakai sebagai fitur akustik, sedangkan logit kosakata burungnya dipakai sebagai representasi kedekatan semantik antarspesies.
+
+\textbf{Pengenalan \as{Open-Set} dan Penolakan}. Scheirer dkk. \cite{scheirer} merumuskan pengenalan \as{open-set} sebagai minimisasi risiko ruang terbuka, yaitu wilayah fitur yang jauh dari data latih tetapi tetap diberi label. Sun dkk. \cite{sun} menunjukkan bahwa jarak tetangga terdekat pada representasi mendalam merupakan detektor masukan di luar distribusi yang sederhana dan efektif. Prediksi konformal \cite{angelopoulos} memberikan cara mengubah skor ketidaksesuaian menjadi nilai-$p$ empiris dari data kalibrasi. \prisma{} mengadaptasi ketiga gagasan tersebut dengan referensi jarak LOGO per komponen sumber. Karena data teraugmentasi tidak memenuhi asumsi pertukaran, nilai tersebut disebut skor ekor empiris, bukan jaminan cakupan konformal.
+
+\textbf{Pelabelan Semu dan Konsistensi Lokal}. Zhou dkk. \cite{zhou} memperkenalkan konsistensi lokal dan global, yaitu titik yang berdekatan cenderung memiliki label yang sama. Arazo dkk. \cite{arazo} menunjukkan bahwa pelabelan semu dapat memperluas data latih, tetapi juga memperkuat kesalahan model \as{teacher} melalui bias konfirmasi. Karena itu, \as{student} pada \prisma{} hanya dipakai untuk veto atau pemulihan dengan syarat yang dapat ditelusuri.
+
+\textbf{Validasi dan Seleksi Model}. Varma dan Simon \cite{varma} serta Cawley dan Talbot \cite{cawley} menunjukkan bahwa pemilihan hiperparameter dan pengukuran kinerja pada data yang sama menghasilkan estimasi optimistis. Validasi bersarang memisahkan kedua proses tersebut. Pada data bioakustik, unit pemisahannya juga harus sumber rekaman, bukan klip, agar model tidak dinilai dari kemampuannya mengenali latar rekaman yang sama.
+
+\section{Metodologi}
+\subsection{Gambaran Umum Pipeline}
+\prisma{} dirancang berdasarkan premis bahwa suara burung asing tetap memiliki kemiripan dengan spesies tertentu dalam kosakata Perch yang luas. Dengan demikian, ruang logit Perch dapat menjadi ruang jarak untuk membedakan spesies target dari spesies lain, meskipun tidak ada satu pun contoh latih \unk{}. Premis kedua adalah bahwa keputusan identitas kelas dan keputusan penolakan memerlukan sinyal yang berbeda: kelas dipilih oleh pengklasifikasi diskriminatif, sedangkan penolakan ditentukan oleh kedekatan terhadap data latih.
+
+Secara keseluruhan, \as{pipeline} terdiri dari lima tahapan utama, sebagaimana diilustrasikan pada Gambar~\ref{fig:pipeline}. \textbf{(1) Pra-pemrosesan:} audio diubah menjadi mono 32~kHz dan dipotong menjadi \as{window} lima detik. \textbf{(2) Representasi \as{Perch-label}:} setiap \as{window} diproses oleh Perch 2.0 beku, lalu \as{embedding} dan logit burung diagregasi menjadi satu vektor klip. \textbf{(3) Klasifikasi dan penolakan:} regresi logistik memilih kelas, sedangkan \as{margin} terhadap ekor jarak LOGO menentukan penolakan menjadi \unk{}. \textbf{(4) Konsistensi tetangga:} keputusan diperhalus dengan pemungutan suara lima tetangga uji sehingga menghasilkan \as{teacher}. \textbf{(5) \as{Self-training} bertahap:} tiga generasi \as{student} yang dilatih dengan label semu dipakai untuk veto dan pemulihan selektif, diakhiri pembatasan proksi genus pada keluaran. Secara ringkas, keluaran akhir dapat ditulis sebagai komposisi
+\begin{equation}
+\hat y(x)=\Phi_6\circ\Phi_5\circ\cdots\circ\Phi_1\big(T(A(x))\big),
+\end{equation}
+dengan $A$ keputusan titik setelah penolakan, $T$ \as{teacher} setelah konsistensi tetangga, dan $\Phi_t$ aturan pembaruan tahap ke-$t$.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{pipeline_prisma.png}
+\caption{Gambaran \as{pipeline} \prisma{} yang terdiri dari tiga tahap utama. \textbf{(Kiri)} Tahap persiapan audio: rekaman FLAC 48~kHz diubah menjadi mono 32~kHz, dipotong menjadi $n$ \as{window} lima detik dengan pergeseran 2,5 detik, lalu dinormalisasi ke puncak 0,25. \textbf{(Tengah)} Tahap ekstraksi fitur: setiap \as{window} diproses Perch 2.0 beku menjadi \as{embedding} dan logit; logit non-burung dibuang, \as{embedding} dirata-ratakan menjadi $\mathbf E$, logit burung dimaksimumkan dan dipusatkan menjadi $\mathbf R$, lalu keduanya digabung menjadi $H$. \textbf{(Kanan)} Tahap keputusan: regresi logistik memilih kelas, \as{margin} terhadap ekor jarak LOGO pada $\mathbf R$ menentukan penolakan, proksi genus dan voting tetangga membentuk \as{teacher}, kemudian enam tahap \as{self-training} menghasilkan label akhir empat kelas.}
+\label{fig:pipeline}
+\end{figure*}
+
+\subsection{Pra-pemrosesan Data}
+Kualitas masukan menentukan seberapa baik representasi Perch menangkap panggilan burung. Tahapan pra-pemrosesan sengaja dibuat minimal dan mengikuti format masukan Perch, karena setiap operasi tambahan berisiko membuang informasi yang dibutuhkan untuk penolakan. Gambar~\ref{fig:prep} memperlihatkan tahapan yang dipakai serta dua alternatif yang diuji.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=.76\textwidth]{01_prep_steps.png}
+\caption{Visualisasi tahapan pra-pemrosesan pada satu contoh per kelas. Dari kiri: audio asli 48~kHz, mono 32~kHz yang dipakai \prisma{}, reduksi derau, dan satu \as{window} paling aktif. Dua kolom kanan merupakan alternatif yang diuji tetapi tidak dipakai karena menurunkan kinerja validasi (Subbab~\ref{sec:ablation}). Garis horizontal tetap pada Cendrawasih dan Kutilang adalah derau latar yang dibahas pada Subbab~\ref{sec:data}.}
+\label{fig:prep}
+\end{figure*}
+
+\textbf{Konversi Mono dan Penyampelan Ulang}. Audio latih tersimpan dalam format FLAC 48~kHz dua kanal dengan durasi 5,3--14,9 detik. Untuk sinyal dua kanal $x_L[n]$ dan $x_R[n]$, sinyal mono dibentuk sebagai
+\begin{equation}
+x[n]=\tfrac12\left(x_L[n]+x_R[n]\right),
+\end{equation}
+kemudian disampel ulang ke $f_s=32$~kHz sesuai masukan Perch menggunakan filter polifase dengan faktor
+\begin{equation}
+\frac{L}{M}=\frac{32.000/\gcd(32.000,f_0)}{f_0/\gcd(32.000,f_0)}=\frac{2}{3}\quad(f_0=48~\text{kHz}).
+\end{equation}
+Rerata kanal dipilih karena pemilihan kanal dengan SNR tertinggi tidak mengungguli rerata pada uji awal.
+
+\textbf{\as{Window} Geser}. Untuk sinyal sepanjang $N$ sampel, panjang \as{window} $W=5f_s=160.000$ sampel, dan pergeseran $h=2{,}5f_s=80.000$ sampel, posisi awal \as{window} adalah
+\begin{equation}
+s_j=jh,\quad j=0,\dots,k-1,\qquad k=\left\lfloor\frac{N-W}{h}\right\rfloor+1,
+\end{equation}
+ditambah satu \as{window} terakhir $s_k=N-W$ bila $(k-1)h\neq N-W$. Dengan demikian, jumlah \as{window} per klip adalah
+\begin{equation}
+|\mathcal W(x)|=k+\mathbb I\left[(k-1)h\neq N-W\right].
+\end{equation}
+\as{Window} terakhir yang disejajarkan ke ujung rekaman memastikan tidak ada bagian audio yang terbuang (Gambar~\ref{fig:windows}). Strategi ini menghasilkan 2--5 \as{window} per klip, dengan total 9.284 \as{window} untuk seluruh klip latih dan uji.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{prisma_windows.png}
+\caption{Ilustrasi \as{window} geser pada satu klip Bondol Jawa. Tiga \as{window} reguler (biru) berjarak 2,5 detik, sedangkan \as{window} terakhir (merah) disejajarkan ke ujung klip agar seluruh audio tercakup.}
+\label{fig:windows}
+\end{figure}
+
+\textbf{Normalisasi Amplitudo}. Setiap \as{window} $w$ dinormalisasi dengan
+\begin{equation}
+\tilde w[n]=0{,}25\cdot\frac{w[n]-\bar w}{\max\!\left(\max_m|w[m]-\bar w|,\ 10^{-9}\right)},
+\end{equation}
+dengan $\bar w$ rerata amplitudo \as{window}. Pengurangan rerata menghilangkan komponen DC, sedangkan normalisasi puncak membuat respons Perch tidak bergantung pada tingkat perekaman yang berbeda antarsumber. Tidak ada reduksi derau, pemotongan bagian senyap, maupun filter frekuensi.
+
+\textbf{Alternatif yang Diuji}. Setiap keputusan pra-pemrosesan diuji terhadap kontrol pada protokol bersarang yang sama (Tabel~\ref{tab:prepo}). Pembuangan \as{window} senyap berbasis energi menurunkan F1-Macro kelas dikenal sebesar 0,0064 dengan interval keyakinan di bawah nol, sedangkan pemilihan satu \as{window} teraktif menurunkan proksi \as{open-set} sebesar 0,0178. Pada uji awal dengan fitur \as{log-mel}, pemilihan kanal ber-SNR tertinggi (0,772) dan \as{spectral gating} (0,778) juga kalah dari rerata kanal mono (0,798). \as{High-pass filter} 400~Hz dan rerata dua view menaikkan proksi lokal, tetapi menurunkan skor publik \prisma{} lengkap menjadi 0,874--0,880. Karena itu, \as{frontend} minimal di atas dipertahankan.
+
+\subsection{Representasi \as{Perch-label}}
+Pengode yang digunakan adalah \tool{perch\_v2\_cpu/1}. Untuk setiap \as{window} $w$ dari klip $x$, Perch menghasilkan \as{embedding} $e_w\in\mathbb R^{1536}$ dan vektor logit $\ell_w\in\mathbb R^{14.795}$. Dari keluaran tersebut, 9.706 dimensi yang bertanda kode eBird dipilih sebagai kosakata burung $\mathcal V$. Representasi klip dibentuk sebagai berikut (Gambar~\ref{fig:repr}):
+\begin{align}
+\E(x)&=\operatorname{L2}\!\left(\frac{1}{|\mathcal W(x)|}\sum_{w\in\mathcal W(x)}e_w\right),\\
+\ell_j(x)&=\max_{w\in\mathcal W(x)}\ell_{w,j},\qquad j\in\mathcal V,\\
+\R(x)&=\operatorname{L2}\!\left(\ell(x)-\frac{1}{|\mathcal V|}\sum_{j\in\mathcal V}\ell_j(x)\right),\\
+H(x)&=[\E(x),\R(x)],
+\end{align}
+dengan $\operatorname{L2}(v)=v/\|v\|_2$ dan $H$ berdimensi 11.242. \as{Embedding} dirata-ratakan karena mewakili karakter akustik keseluruhan klip. Sebaliknya, logit dimaksimumkan per spesies karena satu panggilan singkat sudah cukup untuk menandai kehadiran spesies. Pemusatan logit menghilangkan pergeseran skala antarklip sehingga $\R$ mencerminkan pola relatif kemiripan terhadap ribuan spesies. Karena kedua blok dinormalisasi L2, kemiripan kosinus antara dua klip pada $\R$ cukup dihitung sebagai hasil kali dalam $\R(x)^\top\R(x')$. Representasi $H$ dipakai oleh kepala klasifikasi dan \as{student}, sedangkan $\R$ dipakai untuk jarak kebaruan dan tetangga.
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[>=Latex,font=\small,
+ b/.style={draw=kblue!60,rounded corners=2pt,align=center,inner sep=4pt,minimum height=.8cm},
+ f/.style={->,thick,kblue!75}]
+\node[b,fill=pA,text width=1.6cm] (w) at (0,0) {$w_1,\dots,w_n$\\5 dtk};
+\node[b,fill=pA,text width=1.7cm] (p) at (2.6,0) {Perch 2.0\\beku};
+\node[b,fill=pB,text width=2.1cm] (e) at (5.4,.95) {$e_w\in\mathbb R^{1536}$};
+\node[b,fill=pB,text width=2.1cm] (l) at (5.4,-.95) {$\ell_w$, 9.706 burung};
+\node[b,fill=pC,text width=1.9cm] (E) at (8.4,.95) {rerata, L2\\$\E$};
+\node[b,fill=pC,text width=1.9cm] (R) at (8.4,-.95) {maks, pusat, L2\\$\R$};
+\node[b,fill=pA,text width=1.7cm] (H) at (11.1,0) {$H=[\E,\R]$\\11.242};
+\draw[f] (w)--(p); \draw[f] (p)--(e); \draw[f] (p)--(l); \draw[f] (e)--(E); \draw[f] (l)--(R);
+\draw[f] (E)--(H); \draw[f] (R)--(H);
+\draw[f,dashed] (R.south)--++(0,-.55) node[below,font=\footnotesize]{jarak kNN, tetangga, $\tau$};
+\end{tikzpicture}}
+\caption{Arsitektur representasi \as{Perch-label}. \as{Embedding} dirata-ratakan antar-\as{window}, sedangkan logit burung dimaksimumkan per spesies, dipusatkan, dan dinormalisasi. Blok $\R$ juga menjadi ruang jarak untuk penolakan dan konsistensi tetangga.}
+\label{fig:repr}
+\end{figure}
+
+\subsection{Klasifikasi dan Penolakan Berbasis \as{Margin}}
+\textbf{Kepala Klasifikasi}. $H$ terlebih dahulu distandardisasi per dimensi, $z=(H-\mu)\oslash\sigma$, dengan $\mu$ dan $\sigma$ rerata dan simpangan baku data latih. Regresi logistik multinomial kemudian memodelkan
+\begin{equation}
+P(c\mid H)=\frac{\exp(\mathbf w_c^\top z+b_c)}{\sum_{c'}\exp(\mathbf w_{c'}^\top z+b_{c'})},
+\end{equation}
+dengan parameter yang diperoleh dari minimisasi kerugian berbobot
+\begin{equation}
+\mathcal L=-\sum_{i}s_i\,\kappa_{y_i}\log P(y_i\mid H_i)+\frac{1}{2C_{\rm LR}}\sum_c\|\mathbf w_c\|_2^2,
+\label{eq:lr}
+\end{equation}
+dengan $\kappa_c=N/(|\mathcal C|\,n_c)$ bobot kelas seimbang, $s_i$ bobot sampel ($s_i=1$ pada kepala utama), dan $C_{\rm LR}=0{,}003$. Regularisasi kuat dipilih karena dimensi fitur jauh lebih besar daripada jumlah sumber independen. Kami membedakan pemenang tanpa koreksi, $c_0$, dari pemenang setelah koreksi prior Cendrawasih, $c_1$:
+\begin{align}
+c_0(x)&=\arg\max_c P(c\mid H(x)),\\
+c_1(x)&=\arg\max_c\{\log P(c\mid H(x))+\beta\,\mathbb I[c=\C]\},
+\end{align}
+dengan $\beta=-3{,}25$. Jika didefinisikan selisih log-probabilitas
+\begin{equation}
+\Delta_C(x)=\log P(\C\mid x)-\max_{c\neq\C}\log P(c\mid x),
+\end{equation}
+maka $c_1(x)=\C$ jika dan hanya jika $\Delta_C(x)>-\beta=3{,}25$. Gambar~\ref{fig:offset} memperlihatkan bahwa tanpa koreksi, 212 klip uji akan diberi label Cendrawasih, padahal proporsi kelas ini pada data latih hanya 4,5\%. Koreksi prior menurunkan jumlah tersebut menjadi 117 sebelum penolakan.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{prisma_offset.png}
+\caption{Distribusi $\Delta_C(x)$ pada 814 klip uji. Klip di kanan garis hitam akan menjadi Cendrawasih tanpa koreksi prior, sedangkan koreksi $\beta=-3{,}25$ menggeser batas ke garis merah.}
+\label{fig:offset}
+\end{figure}
+
+\textbf{Jarak Kelas dan Referensi LOGO}. Kedekatan klip $x$ terhadap kelas $c$ diukur sebagai rerata jarak kosinus ke tiga tetangga latih terdekat pada $\R$:
+\begin{equation}
+d_R(x,c)=\frac{1}{3}\sum_{i\in\mathcal N_3(x,c)}\left(1-\R(x)^\top\R(x_i)\right),
+\end{equation}
+dengan $\mathcal N_3(x,c)$ tiga klip latih kelas $c$ dengan kemiripan tertinggi. Referensi jarak dibuat dengan LOGO: untuk setiap komponen sumber $g$, kepala klasifikasi $f^{(-g)}$ dipasang tanpa sumber tersebut, lalu jarak setiap klip tertahan dihitung terhadap kelas pemenangnya:
+\begin{equation}
+r_i=d_R^{(-g_i)}\!\left(x_i,\ \arg\max_c f^{(-g_i)}_c(x_i)\right),\quad i=1,\dots,N,
+\end{equation}
+dengan $d_R^{(-g)}$ jarak terhadap data latih tanpa sumber $g$. Referensi ini meniru kondisi uji, yaitu sumber rekaman yang belum pernah dilihat. Skor ekor empiris didefinisikan sebagai fungsi survival empiris referensi:
+\begin{equation}
+p_R(x)=1-\hat F_r\!\left(d_R(x,c_0(x))\right)=\frac{1}{N}\sum_{i=1}^{N}\mathbb I\!\left[r_i>d_R(x,c_0(x))\right].\label{eq:tail}
+\end{equation}
+\textbf{\as{Margin} Penolakan}. \as{Margin} klip terhadap batas penerimaan kelasnya adalah
+\begin{equation}
+m(x)=p_R(x)-\alpha_{c_1(x)},\qquad \hat y_A(x)=\begin{cases}\U,& m(x)<0,\\ c_1(x),& m(x)\ge0,\end{cases}
+\end{equation}
+dengan $(\alpha_\B,\alpha_\C,\alpha_\K)=(0{,}05;\,0{,}05;\,0{,}025)$. Karena $p_R$ monoton turun terhadap jarak, aturan ini setara dengan menolak klip yang jaraknya melewati kuantil ke-$(1-\alpha_c)$ referensi, yaitu $d>0{,}135$ untuk Bondol Jawa dan Cendrawasih, serta $d>0{,}147$ untuk Kutilang (Gambar~\ref{fig:tail}). Jarak dihitung terhadap $c_0$ agar koreksi prior tidak mengubah geometri, sedangkan ambang mengikuti kelas akhir $c_1$. Ambang Kutilang lebih longgar karena kelas ini memiliki sumber yang paling rapat sehingga suara asing jarang jatuh di dekatnya. Pada data uji, aturan ini menolak 294 klip (Gambar~\ref{fig:margin}).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=.78\textwidth]{prisma_tail.png}
+\caption{Penolakan berbasis ekor jarak empiris. \textbf{(Kiri)} Distribusi referensi LOGO $r_i$ pada data latih dan jarak $d_R$ klip uji, dipisahkan menurut keluaran akhir \prisma{}. Garis merah adalah batas jarak untuk $\alpha=0{,}05$ dan $\alpha=0{,}025$. \textbf{(Kanan)} Fungsi survival empiris yang memetakan jarak menjadi skor ekor $p_R$; titik adalah klip uji dengan warna keluaran \prisma{} (biru B, merah C, hijau K, abu-abu U).}
+\label{fig:tail}
+\end{figure*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{prisma_margin.png}
+\caption{Distribusi \as{margin} $m(x)$ pada klip uji, ditumpuk menurut kelas $c_1$. Klip dengan $m<0$ ditolak menjadi \unk{} sebelum proksi genus dan konsistensi tetangga.}
+\label{fig:margin}
+\end{figure}
+
+\textbf{Proksi Genus}. Perch jarang menamai spesies target secara tepat. Misalkan $s_c$ adalah spesies target kelas $c$ dalam kosakata Perch dan $\operatorname{top}(x)$ spesies prediksi teratas Perch. Proporsi pengenalan langsung dihitung sebagai
+\begin{equation}
+\rho_c=\frac{1}{n_c}\sum_{i:y_i=c}\mathbb I\left[\operatorname{top}(x_i)=s_c\right].
+\end{equation}
+Genus $\gamma$ dari $s_c$ dipetakan ke kelas $c$ bila
+\begin{equation}
+\rho_c<0{,}05\ \wedge\ \forall i:\ \operatorname{gen}(\operatorname{top}(x_i))=\gamma\Rightarrow y_i=c.
+\label{eq:proxy}
+\end{equation}
+Pada data latih, Bondol Jawa (\as{Lonchura leucogastroides}) tidak pernah menjadi prediksi teratas untuk klip Bondol Jawa ($\rho_\B=0$); Perch lebih sering menyebut \as{Serinus}, \as{Loxia}, dan \as{Passerina} (Gambar~\ref{fig:proxy}). Namun, seluruh 34 klip latih dengan genus \as{Lonchura} berlabel Bondol Jawa sehingga aturan ini memetakan \as{Lonchura} ke Bondol Jawa. Kutilang tidak memenuhi syarat karena $\rho_\K=0{,}425$. Proksi diterapkan setelah penolakan sehingga dapat memulihkan klip yang ditolak. Pada keluaran akhir, proksi ini dibatasi lebih ketat (Subbab~\ref{sec:proxylimit}).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=.74\textwidth]{prisma_proxy.png}
+\caption{Dasar proksi genus. \textbf{(Kiri)} Delapan genus prediksi teratas Perch yang paling sering pada klip latih Bondol Jawa; \as{Lonchura} (merah) adalah satu-satunya genus spesies target dan seluruh klipnya berlabel Bondol Jawa. \textbf{(Kanan)} Spesies \as{Lonchura} prediksi teratas pada data latih Bondol Jawa dan data uji. \as{L. striata} hanya muncul pada data uji.}
+\label{fig:proxy}
+\end{figure*}
+
+\subsection{Konsistensi Tetangga}
+Klip uji dari sumber yang sama cenderung berdekatan di ruang $\R$ dan seharusnya memiliki label yang sama \cite{zhou}. Radius ditetapkan dari jarak tetangga terdekat yang sekelas tetapi berbeda sumber pada data latih:
+\begin{equation}
+\tau=Q_{0,95}\left\{\min_{j:\,y_j=y_i,\,g_j\neq g_i}\left(1-\R_i^\top\R_j\right)\right\}_{i=1}^{N}\approx0{,}1307.
+\end{equation}
+Untuk setiap klip uji, himpunan tetangga valid adalah
+\begin{equation}
+\mathcal N_\tau(x)=\left\{x'\in\operatorname{NN}_5(x):\ 1-\R(x)^\top\R(x')<\tau\right\},
+\end{equation}
+dengan $\operatorname{NN}_5$ lima tetangga uji terdekat. Suara untuk label $\ell$ dan keputusan \as{teacher} adalah
+\begin{align}
+v_\ell(x)&=\mathbb I[A(x)=\ell]+\sum_{x'\in\mathcal N_\tau(x)}\mathbb I[A(x')=\ell],\\
+T(x)&=\begin{cases}\arg\max_\ell v_\ell(x),&\max_\ell v_\ell(x)>v_{A(x)}(x),\\ A(x),&\text{lainnya},\end{cases}
+\end{align}
+dengan $A$ keputusan titik setelah penolakan dan proksi genus. Label hanya diganti bila suara pemenang lebih banyak daripada suara label asal; seri dimenangkan label asal. Pembaruan dilakukan serentak dari $A$ sehingga satu perubahan tidak menyebar berantai. Gambar~\ref{fig:tau} menunjukkan bahwa 654 klip uji memiliki kelima tetangga di dalam radius, mencerminkan banyaknya klip uji dari sumber yang sama. Tahap ini mengubah 54 keputusan.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=.74\textwidth]{prisma_tau.png}
+\caption{Konsistensi tetangga. \textbf{(Kiri)} Distribusi jarak tetangga terdekat sekelas tetapi berbeda sumber pada data latih; kuantil ke-95 menjadi radius $\tau$. \textbf{(Kanan)} Jumlah tetangga uji valid dalam radius $\tau$ untuk setiap klip uji.}
+\label{fig:tau}
+\end{figure*}
+
+\subsection{\as{Self-training} Bertahap}
+\textbf{Pembentukan \as{Seed}}. Dua himpunan \as{seed} berkeyakinan tinggi dipilih dari data uji tanpa label:
+\begin{align}
+S_U&=\{x:T(x)=\U,\ p_R(x)<0{,}01\},\\
+S_K&=\{x:T(x)\ne\U,\ p_R(x)>0{,}2,\notag\\
+&\qquad\ \max_c P(c\mid H(x))>0{,}9\}.
+\end{align}
+$S_U$ berisi klip yang ditolak dan sangat jauh dari data latih, sedangkan $S_K$ berisi klip yang diterima, dekat dengan data latih, dan diprediksi dengan yakin (Gambar~\ref{fig:seeds}). Pada pelatihan penuh terdapat 102 \as{seed} \unk{} dan 186 \as{seed} kelas dikenal (80 Bondol Jawa, 4 Cendrawasih, dan 102 Kutilang). \as{Student} $Q$ dilatih dengan Persamaan~\eqref{eq:lr} pada data latih ditambah \as{seed} berlabel $T$:
+\begin{equation}
+\mathcal D_Q=\{(H_i,y_i)\}_{i=1}^{N}\cup\{(H(x),T(x)):x\in S_U\cup S_K\},
+\end{equation}
+sehingga \unk{} kini menjadi kelas yang dipelajari. Keluaran $Q$ dibaca setelah koreksi prior dan proksi genus; versi setelah konsistensi tetangga ditulis $\widetilde Q$.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{prisma_seeds.png}
+\caption{Pemilihan \as{seed} label semu pada data uji. Sumbu-$x$ adalah skor ekor $p_R$ dan sumbu-$y$ probabilitas maksimum kepala klasifikasi. $S_U$ berada di kiri garis titik ($p_R<0{,}01$), sedangkan $S_K$ berada di kanan atas garis putus-putus.}
+\label{fig:seeds}
+\end{figure}
+
+Selanjutnya, keputusan diperbarui secara bertahap. Setiap tahap $t$ menghasilkan
+\begin{equation}
+Y^{(t)}(x)=\begin{cases}\ell_t,& x\in M_t,\\ Y^{(t-1)}(x),&\text{lainnya},\end{cases}\qquad Y^{(0)}=T,
+\end{equation}
+dengan $M_t$ himpunan klip yang memenuhi seluruh syarat tahap $t$ dan $\ell_t$ label tujuannya. Ringkasan setiap tahap disajikan pada Tabel~\ref{tab:stages}, sedangkan perubahan jumlah klip per kelas ditunjukkan pada Gambar~\ref{fig:stages}.
+
+\textbf{Tahap 1: Veto Cendrawasih}. Klip dengan prediksi Cendrawasih diubah menjadi \unk{} bila \as{student} menolaknya atau genus prediksi teratas Perch termasuk burung paruh bengkok:
+\begin{multline}
+M_1=\{x:T(x)=\C\ \wedge\ (\widetilde Q(x)=\U\\ \vee\ \operatorname{gen}(\operatorname{top}(x))\in\mathcal G_{\rm beo})\},
+\end{multline}
+dengan $\mathcal G_{\rm beo}$ = \{\as{Cacatua}, \as{Amazona}, \as{Alisterus}, \as{Ara}, \as{Brotogeris}, \as{Psittacula}, \as{Trichoglossus}, \as{Eclectus}, \as{Lorius}, \as{Probosciger}\}. Veto ini menargetkan suara asing yang terserap ke kelas langka dan mengubah 21 klip.
+
+\textbf{Tahap 2: Pemulihan Cendrawasih}. Konsistensi tetangga dapat menghapus kelas langka ketika tetangga Bondol lebih banyak. Dua aturan pemulihan $\B\to\C$ diterapkan:
+\begin{align}
+M_{2a}&=\{x:A(x)=\C,\ Y^{(1)}(x)=\B,\ \widetilde Q(x)\neq\U,\notag\\
+&\qquad\ d_R(x,\C)<d_R(x,\B),\ \operatorname{gen}(\operatorname{top}(x))\notin\mathcal G_{\rm beo}\},\\
+M_{2b}&=\{x:Y^{(2a)}(x)=\B,\ c_0(x)=\C,\ p_R(x)\ge0{,}05,\notag\\
+&\qquad\ \widetilde Q(x)\neq\U,\ d_R(x,\C)<d_R(x,\B),\notag\\
+&\qquad\ \delta_\C(x)<\tau,\ \operatorname{gen}(\operatorname{top}(x))\notin\mathcal G_{\rm beo}\},
+\end{align}
+dengan $Y^{(2a)}$ keluaran setelah aturan pertama dan $\delta_\C(x)=1-\max_{x':Y^{(2a)}(x')=\C}\R(x)^\top\R(x')$ jarak ke prediksi Cendrawasih terdekat yang sudah diterima. Aturan kedua memerlukan dukungan tetangga Cendrawasih yang sudah ada agar pemulihan tidak berdiri sendiri. Kedua aturan mengubah tiga klip.
+
+\textbf{Tahap 3: Veto Seimbang Sumber}. Karena jumlah klip per sumber tidak sama, \as{student} kedua $Q_s$ memberi bobot sampel pada data latih
+\begin{equation}
+s_i=w_i=\frac{n_c}{G_c\,n_{c,g_i}},\qquad y_i=c,
+\label{eq:weights}
+\end{equation}
+dengan $n_c$ jumlah klip kelas $c$, $G_c$ jumlah komponen sumber kelas itu, dan $n_{c,g}$ jumlah klip pada sumber $g$. Bobot ini mempertahankan massa total setiap kelas,
+\begin{equation}
+\sum_{i:y_i=c}w_i=\sum_{g}n_{c,g}\cdot\frac{n_c}{G_c\,n_{c,g}}=n_c,
+\end{equation}
+tetapi membuat setiap sumber berkontribusi sama, yaitu $n_c/G_c$ (Gambar~\ref{fig:weights}). Veto diterapkan pada $M_3=\{x:Y^{(2)}(x)=\B,\ Q(x)=\B,\ Q_s(x)=\U\}$ dan mengubah tiga klip.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{prisma_weights.png}
+\caption{Jumlah klip per komponen sumber (batang) dan bobot sampel seimbang sumber $w_i$ (garis). Sumber kecil seperti C4 (tiga klip) menerima bobot terbesar sehingga setiap sumber berkontribusi sama dalam kelasnya.}
+\label{fig:weights}
+\end{figure}
+
+\textbf{Tahap 4: Penerimaan Dua Pandangan}. Kepala klasifikasi tambahan $f_E$ dilatih hanya pada $\E$ dengan referensi LOGO tersendiri $\{r_i^E\}$, menghasilkan kelas $c_E=\arg\max_cf_{E,c}$ dan skor ekor
+\begin{equation}
+p_E(x)=\frac{1}{N}\sum_{i=1}^{N}\mathbb I\left[r^E_i>d_E(x,c_E(x))\right],
+\end{equation}
+dengan $d_E$ jarak kNN3 pada ruang $\E$. Keluaran \unk{} diterima kembali sebagai Bondol bila kedua pandangan sepakat:
+\begin{equation}
+\begin{split}
+M_4=\{x:\ &Y^{(3)}=\U,\ A=\B,\ c_0=\B,\ Q=\U,\\
+&p_R\ge0{,}05,\ c_E=\B,\ p_E\ge0{,}05\}.
+\end{split}
+\label{eq:twoview}
+\end{equation}
+Syarat $Q=\U$ menjaga agar veto Tahap 3 tidak dibatalkan. Gambar~\ref{fig:twoview} memperlihatkan bahwa irisan kedua pandangan sangat sempit: dari 282 klip \unk{}, hanya satu yang memenuhi seluruh syarat.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{prisma_twoview.png}
+\caption{Skor ekor dua pandangan pada klip \unk{} setelah Tahap 3. Warna menunjukkan kelas $c_E$ dari kepala \as{embedding}. Bintang dan wajik adalah klip yang diterima kembali sebagai Bondol pada Tahap 4 dan 5; keduanya berada di kuadran kanan atas ($p_R,p_E\ge0{,}05$).}
+\label{fig:twoview}
+\end{figure}
+
+\textbf{Tahap 5: Kekuatan \as{Seed} \unk{} Seragam}. Sebagian \as{seed} \unk{} bertentangan dengan pandangan $\E$:
+\begin{equation}
+S_U^{\rm amb}=\{x\in S_U:\ c_E(x)=\B,\ p_E(x)\ge0{,}05\},
+\end{equation}
+yaitu lima dari 102 \as{seed}. Alih-alih memilih \as{seed} tertentu sebagai tidak andal, \as{student} ketiga $Q_u$ menurunkan bobot seluruh \as{seed} \unk{} secara seragam:
+\begin{equation}
+w_U=\frac{|S_U|-\tfrac12|S_U^{\rm amb}|}{|S_U|}=\frac{102-2{,}5}{102}\approx0{,}975,
+\end{equation}
+sehingga total massa \unk{} adalah $\sum_{x\in S_U}w_U=|S_U|-\tfrac12|S_U^{\rm amb}|$. Bobot data latih mengikuti Persamaan~\eqref{eq:weights}, sedangkan \as{seed} kelas dikenal berbobot satu. Penerimaan dilakukan pada
+\begin{equation}
+\begin{split}
+M_5=\{x:\ &Y^{(4)}=\U,\ c_0=\B,\ Q=\U,\\
+&c_E=\B,\ p_E\ge0{,}05,\ Q_u=\B\},
+\end{split}
+\end{equation}
+yang mengubah satu klip.
+
+\begin{table}[t]
+\centering
+\caption{Tahapan \as{Self-training} \prisma{}}
+\label{tab:stages}
+\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{clp{.42\columnwidth}r}\toprule
+Tahap & Model & Aturan keputusan & Klip uji \\\midrule
+-- & $\R$, voting & Konsistensi tetangga ($A\to T$) & 54 \\
+1 & $Q$ & Veto C $\to$ U & 21 \\
+2 & $Q$, $d_R$ & Pemulihan B $\to$ C & 3 \\
+3 & $Q$, $Q_s$ & Veto B $\to$ U saat tidak sepakat & 3 \\
+4 & $Q$, $f_E$ & Penerimaan U $\to$ B dua pandangan & 1 \\
+5 & $Q$, $Q_u$ & Penerimaan U $\to$ B, \as{seed} U seragam & 1 \\\midrule
+6 & proksi & Pembatasan proksi genus B $\to$ U & 56 \\\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{prisma_stages.png}
+\caption{Jumlah klip uji per kelas pada setiap tahap \prisma{}. $\Delta$ adalah jumlah klip yang berubah terhadap tahap sebelumnya. Tahap 6 menghasilkan keluaran akhir \prisma{}.}
+\label{fig:stages}
+\end{figure}
+
+\subsection{Pembatasan Proksi Genus pada Keluaran}
+\label{sec:proxylimit}
+Proksi genus Persamaan~\eqref{eq:proxy} memetakan seluruh spesies dalam genus \as{Lonchura} ke Bondol Jawa. Pemetaan luas ini berguna selama pembentukan \as{teacher} dan \as{student}, tetapi pada keluaran akhir dapat menerima spesies segenus yang tidak pernah terlihat di data latih. Tahap terakhir \prisma{} karena itu membatasi proksi hanya pada spesies yang benar-benar menjadi prediksi teratas pada klip latih kelas tersebut:
+\begin{equation}
+M_6=\{x:Y^{(5)}(x)=c,\ \operatorname{gen}(\operatorname{top}(x))=\gamma_c,\ \operatorname{top}(x)\notin\mathcal S_c\},
+\end{equation}
+dengan $\mathcal S_c=\{\operatorname{top}(x_i):y_i=c,\ \operatorname{gen}(\operatorname{top}(x_i))=\gamma_c\}$ dan label tujuan $\ell_6=\U$. Pada data latih Bondol Jawa, $\mathcal S_\B=\{\as{L. punctulata}\}$. Aturan ini mengubah 56 klip berprediksi teratas \as{Lonchura striata} dari Bondol menjadi \unk{}; satu klip lain dari blok yang sama sudah \unk{} sebelumnya. Aturan ini tidak mengubah satu pun keputusan pada validasi bersarang karena tidak ada klip latih dengan prediksi teratas di luar $\mathcal S_\B$. Hasil tahap ini adalah keluaran akhir \prisma{}.
+
+\subsection{Protokol Validasi Bersarang Berbasis Sumber}
+Validasi menggunakan tiga \as{seed} pembagian $s\in\{0,1,2\}$, masing-masing dengan empat lipatan berbasis komponen sumber yang dibagi per kelas. Untuk setiap lipatan terdapat empat skenario: satu skenario kelas dikenal (\as{known}) dan tiga skenario \as{leave-one-class-out} (LOCO). Pada LOCO, seluruh klip satu spesies $u$ dikeluarkan dari pelatihan dan diberi label \unk{} hanya saat evaluasi. Dengan demikian, setiap konfigurasi dievaluasi pada $3\times4\times4=48$ konteks. Seluruh tahap \prisma{}, termasuk pemilihan $C_{\rm LR}\in\{0{,}003;0{,}01;0{,}03\}$, \as{offset} $\beta\in\{-4;-3{,}75;\dots;0{,}5\}$ melalui validasi dalam tiga lipatan, referensi LOGO, radius $\tau$, \as{seed}, dan \as{student}, dijalankan ulang di dalam setiap lipatan. Masukan evaluasi hanya dipakai tanpa label, sama seperti data uji. Bila LOCO menyisakan satu kelas pada validasi dalam, \as{offset} tidak teridentifikasi dan ditetapkan nol. Secara formal, himpunan komponen sumber $\mathcal G$ dipartisi per kelas menjadi empat lipatan,
+\begin{equation}
+\begin{split}&\mathcal G=\textstyle\bigcup_{f=1}^{4}\mathcal G_f,\quad \mathcal G_f\cap\mathcal G_{f'}=\varnothing,\\ &\mathcal D^{(f,u)}_{\rm latih}=\{i:g_i\notin\mathcal G_f,\ y_i\neq u\},\end{split}
+\end{equation}
+dengan $u$ spesies tertahan pada LOCO ($u=\varnothing$ pada skenario \textit{known}).
+
+\textbf{Kontrol Kebocoran}. Empat kontrol diterapkan (Gambar~\ref{fig:nested}): (1) unit pemisahan adalah komponen sumber, dan sumber duplikat digabung sebelum lipatan dibentuk; (2) label evaluasi hanya masuk ke perhitungan F1, sedangkan masukan evaluasi dipakai tanpa label untuk konsistensi tetangga dan \as{seed}, persis seperti data uji; (3) $C_{\rm LR}$, $\beta$, referensi LOGO, dan $\tau$ dihitung ulang dari partisi latih luar; (4) pada LOCO, spesies tertahan dikeluarkan dari seluruh pelatihan, termasuk referensi LOGO dan \as{student}.
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[>=Latex,font=\small,
+ box/.style={draw=kblue!60,rounded corners=2pt,text width=3.3cm,minimum height=1.05cm,align=center,inner sep=4pt},
+ flow/.style={->,thick,kblue!75}]
+\node[box,fill=pA] (train) at (0,0) {Latih luar $\mathcal D^{(f,u)}$\\sumber terpisah};
+\node[box,fill=pB] (query) at (4,0) {Masukan evaluasi\\tanpa label};
+\node[box,fill=pC] (hidden) at (8,0) {Label evaluasi\\tersembunyi};
+\node[box,fill=pA] (inner) at (0,-1.7) {Validasi dalam\\$C_{\rm LR}$, $\beta$, LOGO, $\tau$};
+\node[box,fill=pB] (predict) at (4,-1.7) {Seluruh tahap \prisma{}\\\as{teacher}, \as{student}};
+\node[box,fill=pC] (score) at (8,-1.7) {F1 per \as{seed}--skenario\\4 lipatan digabung};
+\draw[flow] (train)--(inner); \draw[flow] (inner)--(predict); \draw[flow] (query)--(predict);
+\draw[flow] (predict)--(score); \draw[flow] (hidden)--(score);
+\draw[dashed,kblue!60] (6,.75)--(6,-2.45);
+\node[font=\footnotesize] at (4,-2.75) {3 \as{seed} $\times$ 4 lipatan $\times$ 4 skenario = 48 konteks};
+\end{tikzpicture}}
+\caption{Protokol validasi bersarang berbasis sumber. Label evaluasi hanya masuk ke kotak penilaian (kanan garis putus-putus); masukan evaluasi dipakai tanpa label seperti data uji.}
+\label{fig:nested}
+\end{figure}
+
+\section{Eksperimen dan Analisis Hasil}
+\subsection{Deskripsi Dataset dan Analisis Data Eksploratif}
+\label{sec:data}
+Dataset yang digunakan merupakan dataset kompetisi \textbf{NPC DSC 2026} dengan tugas klasifikasi suara burung \as{open-set}. Data terdiri atas 1.826 klip latih berlabel tiga spesies dan 814 klip uji yang harus diklasifikasikan ke dalam empat kelas, termasuk \unk{}. Distribusi kelas dan komponen sumber ditunjukkan pada Tabel~\ref{tab:data}, sedangkan contoh spektrogram setiap kelas ditunjukkan pada Gambar~\ref{fig:prep}.
+
+\begin{table}[t]
+\centering
+\caption{Distribusi Kelas dan Sumber Rekaman Data Latih}
+\label{tab:data}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrr}\toprule
+Kelas & Klip & Sumber mentah & Komponen \\\midrule
+\inputrows{tables/inventory.tex}
+\midrule Total & 1.826 & 15 & 14 \\\bottomrule
+\end{tabular}
+\end{table}
+
+
+\textbf{Sumber Rekaman dan Duplikasi}. Audit kemiripan menemukan panggilan identik pada dua sumber Kutilang (\texttt{81b28e} dan \texttt{0d9c30}) sehingga keduanya digabung menjadi satu komponen. Hasilnya, 1.826 klip hanya mewakili 14 komponen independen; sisanya merupakan variasi dari rekaman yang sama. Pada uji diagnostik awal, F1-Macro pemisahan acak mencapai 0,882, sedangkan pemisahan berbasis sumber hanya 0,798. Temuan ini mendasari keputusan bahwa seluruh validasi dan kalibrasi LOGO dipisahkan per komponen sumber. Gambar~\ref{fig:sourcecurve} memperlihatkan bahwa akurasi pada sumber tertahan meningkat tajam dari satu ke dua sumber latih per kelas, dan representasi \as{Perch-label} paling membantu ketika sumber latih sedikit.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{43_source_learning_curve.png}
+\caption{Akurasi rata-rata pada sumber tertahan terhadap jumlah sumber latih per kelas. Penambahan ruang label Perch ($H=[\E,\R]$) menaikkan akurasi satu sumber dari 0,77 menjadi 0,84, sedangkan memperbesar regularisasi \as{embedding} tidak membantu.}
+\label{fig:sourcecurve}
+\end{figure}
+
+\textbf{Statistik Akustik}. Untuk memahami karakter setiap kelas, statistik akustik dihitung pada setiap klip setelah konversi ke mono 32~kHz (Tabel~\ref{tab:acoustic} dan Gambar~\ref{fig:acoustic}). SNR proksi didefinisikan sebagai selisih persentil ke-95 dan ke-10 energi bingkai dalam dB,
+\begin{equation}
+\mathrm{SNR}_{\rm proksi}=P_{95}\!\left(10\log_{10}\mathcal E_t\right)-P_{10}\!\left(10\log_{10}\mathcal E_t\right),
+\end{equation}
+dengan $\mathcal E_t$ energi bingkai ke-$t$. Cendrawasih memiliki SNR proksi terendah (7,5~dB) dan porsi bingkai senyap tertinggi (0,91), sejalan dengan kinerjanya yang paling lemah. Sebanyak 20--29\% klip pada setiap kelas dan data uji didominasi energi di bawah 500~Hz. Karena porsinya serupa antarkelas, energi tersebut merupakan kondisi rekaman, bukan isyarat kelas. Selain itu, aktivitas energi 1--8~kHz hampir tidak berkorelasi dengan kehadiran burung menurut Perch (Spearman 0,11 pada 9.284 \as{window}). Akibatnya, detektor senyap berbasis energi diprediksi tidak efektif untuk memilih \as{window}.
+
+\begin{table}[t]
+\centering
+\caption{Statistik Akustik Median per Kelas}
+\label{tab:acoustic}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrr}\toprule
+Kelompok & SNR (dB) & Senyap & $f_{\mathrm{dom}}$ (Hz) & $f_{\mathrm{dom}}<500$ \\\midrule
+\inputrows{tables/r23_acoustic.tex}
+\bottomrule\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{r23_acoustic_stats.pdf}
+\caption{Distribusi statistik akustik per kelas dan data uji: durasi, tingkat RMS, SNR proksi, porsi bingkai senyap, sentroid spektral, dan frekuensi dominan. Distribusi uji berada dalam rentang data latih, kecuali porsi frekuensi dominan rendah yang lebih besar.}
+\label{fig:acoustic}
+\end{figure}
+
+\textbf{Derau Latar Berpola Sisir}. Inspeksi spektrogram menemukan pola derau berupa garis harmonik tetap yang menyerupai sisir pada sekitar 28\% Bondol Jawa, 39\% Cendrawasih, 10\% Kutilang, dan 16,5\% data uji (Gambar~\ref{fig:comb}). Ketimpangan ini berisiko membuat model belajar mengenali derau, bukan burung. Namun, uji awal menunjukkan bahwa \as{spectral gating} \cite{sainburg} dan pengurangan arah derau dengan INLP \cite{ravfogel} tidak memperbaiki validasi; \as{spectral gating} justru menurunkan F1-Macro kelas dikenal dari 0,798 menjadi 0,778 pada pengklasifikasi \as{log-mel}. Karena itu, \prisma{} tidak melakukan reduksi derau dan mengandalkan representasi Perch yang lebih \as{robust}.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=.64\textwidth]{04_comb_examples.png}
+\caption{Contoh spektrogram dengan derau berpola sisir (atas) dan tanpa pola sisir (bawah) pada data latih dan uji. Pola sisir muncul sebagai garis harmonik tetap di sepanjang waktu dan tersebar tidak merata antarkelas.}
+\label{fig:comb}
+\end{figure*}
+
+\textbf{Pergeseran Taksonomi Latih--Uji}. Gambar~\ref{fig:taxonomy} membandingkan spesies prediksi teratas Perch pada data latih dan uji. Spesies target jarang dikenali secara tepat: $\rho_c$ hanya 0,000 untuk Bondol Jawa, 0,072 untuk Cendrawasih, dan 0,425 untuk Kutilang. Klip uji dengan spesies teratas yang tidak pernah muncul di data latih berada jauh lebih jauh dari data latih (puncak jarak 0,53--0,66) dibandingkan klip dengan spesies yang pernah muncul (0,17--0,35). Temuan ini memotivasi tiga keputusan desain: ruang logit Perch sebagai representasi, jarak tetangga sebagai dasar penolakan, dan proksi genus untuk menjembatani ketidakcocokan taksonomi. Uji validasi adversarial juga membedakan latih dan uji dengan AUC 0,80 berdasarkan isi spektral, tetapi hanya 0,51 berdasarkan kondisi rekaman, sehingga pergeseran yang terjadi adalah pergeseran isi. Tabel~\ref{tab:eda} merangkum hubungan setiap temuan EDA dengan keputusan desain \prisma{}.
+
+\begin{table}[t]
+\centering
+\caption{Ringkasan Temuan EDA dan Keputusan Desain \prisma{}}
+\label{tab:eda}
+\footnotesize\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{p{.3\columnwidth}p{.25\columnwidth}p{.39\columnwidth}}\toprule
+Temuan & Bukti & Keputusan \\\midrule
+14 komponen sumber & acak 0,882 vs sumber 0,798 & Validasi dan LOGO per sumber; bobot seimbang sumber \\
+Ketimpangan kelas & 1.124 vs 83 klip & Bobot kelas seimbang; \as{offset} $\beta$ \\
+Cendrawasih lemah & SNR 7,5 dB; senyap 0,91 & Veto dan pemulihan khusus C \\
+\as{Rumble} ${<}500$ Hz merata & 20--29\% klip & Bukan isyarat kelas; \as{high-pass} hanya diuji \\
+Energi $\neq$ burung & Spearman 0,11 & Semua \as{window} dipertahankan \\
+Derau sisir & 10--39\% klip & Tanpa reduksi derau \\
+Target tak dikenali Perch & $\rho_\B=0$ & Ruang $\R$ dan proksi genus \\
+Pergeseran isi & AUC 0,80 vs 0,51 & Penolakan berbasis jarak \\\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=.64\textwidth]{21_perch_species_map.png}
+\caption{Analisis taksonomi Perch. \textbf{(Kiri)} Spesies prediksi teratas Perch yang paling sering pada data uji dibandingkan data latih yang diskalakan. \textbf{(Kanan)} Distribusi jarak kosinus klip uji ke klip latih terdekat, dipisahkan berdasarkan apakah spesies teratasnya pernah muncul di data latih. Nama spesies merupakan prediksi model, bukan label benar.}
+\label{fig:taxonomy}
+\end{figure*}
+
+\subsection{Detail Implementasi}
+Seluruh eksperimen diimplementasikan menggunakan \tool{TensorFlow} \cite{tensorflow} untuk menjalankan Perch 2.0 dan \tool{scikit-learn} \cite{sklearn} untuk kepala klasifikasi, standardisasi, dan pencarian tetangga. Seluruh \as{pipeline} dijalankan pada CPU dengan lingkungan yang dipin sama dengan citra Kaggle (Python 3.13, TensorFlow 2.20.0, scikit-learn 1.6.1, NumPy 2.1.3) dan dibatasi empat utas. Inferensi lengkap memerlukan 33 pemasangan regresi logistik: satu kepala utama, 14 kepala LOGO, satu kepala $\E$ dengan 14 kepala LOGO-nya, serta tiga \as{student}. Dengan \as{cache} fitur Perch, seluruh tahap tersebut selesai dalam sekitar satu menit pada CPU laptop. Reprodusibilitas dijamin melalui \as{seed} global 42, \as{cache} fitur dengan hash SHA-256, dan verifikasi MD5: \as{notebook} final \texttt{DatSci\_IndomaretLabtekV\_Notebook.ipynb} dijalankan ulang dan menghasilkan berkas yang identik bita per bita dengan submisi yang dinilai Kaggle. Ringkasan konfigurasi hiperparameter disajikan pada Tabel~\ref{tab:hparams}.
+
+\begin{table}[t]
+\centering
+\caption{Konfigurasi Hiperparameter \prisma{}}
+\label{tab:hparams}
+\footnotesize\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{lr|lr}\toprule
+Hiperparameter & Nilai & Hiperparameter & Nilai \\\midrule
+Frekuensi sampel & 32 kHz & Dim. $\E$ & 1.536 \\
+\as{Window}/geser & 5/2,5 dtk & Logit burung & 9.706 \\
+Puncak normalisasi & 0,25 & Dim. $H$ & 11.242 \\\midrule
+$C_{\rm LR}$ & 0,003 & Iterasi maks. & 5.000 \\
+\as{Offset} $\beta$ & $-3{,}25$ & Bobot kelas & seimbang \\
+Tetangga jarak $k$ & 3 & Proksi genus & ${<}0{,}05$ \\
+$\alpha_\B/\alpha_\C/\alpha_\K$ & .05/.05/.025 & Radius $\tau$ & q95 \\\midrule
+\as{Seed} U: $p_R$ & ${<}0{,}01$ & \as{Seed} K: $p_R$ & ${>}0{,}2$ \\
+\as{Seed} K: $\max P$ & ${>}0{,}9$ & Jumlah \as{seed} & 102 + 186 \\
+Ambang $p_E$ & $\ge0{,}05$ & Bobot $w_U$ & 0,975 \\
+Tetangga voting & 5 & \as{Seed} global & 42 \\\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Metrik Evaluasi}
+\textbf{Presisi, \as{Recall}, dan F1-Macro}. Untuk setiap kelas aktif $c\in\mathcal C$,
+\begin{equation}
+P_c=\frac{TP_c}{TP_c+FP_c},\quad R_c=\frac{TP_c}{TP_c+FN_c},\quad F1_c=\frac{2P_cR_c}{P_c+R_c},
+\end{equation}
+dengan $TP_c$, $FP_c$, dan $FN_c$ masing-masing jumlah \as{true positive}, \as{false positive}, dan \as{false negative} kelas $c$. Metrik utama kompetisi adalah
+\begin{equation}
+\text{F1-Macro}=\frac{1}{|\mathcal C|}\sum_{c\in\mathcal C}F1_c,
+\end{equation}
+yang memberi bobot sama pada setiap kelas sehingga kelas langka seperti Cendrawasih berpengaruh besar.
+
+\textbf{Kelas Dikenal dan Proksi \as{Open-Set}}. Pada skenario \as{known}, kelas aktif adalah tiga spesies latih dan setiap penolakan dihitung sebagai kesalahan kelas asal. Pada LOCO dengan spesies tertahan $u$, kelas aktif adalah dua spesies tersisa dan \unk{}. Untuk pembagian $s$, prediksi empat lipatan digabung sebelum F1 dihitung, lalu
+\begin{align}
+F^{\rm known}&=\frac13\sum_{s}F_s^{\rm known},\quad F^{\rm open}=\frac13\sum_s\frac13\sum_{u}F_s^{(u)},\\
+\mathrm{SD}&=\sqrt{\tfrac12\textstyle\sum_s\left(\bar F_s-\bar F\right)^2},
+\end{align}
+dengan $\bar F_s$ skor pembagian $s$ setelah ketiga LOCO dirata-ratakan. Untuk perbandingan dua konfigurasi, interval keyakinan 95\% dihitung dengan \as{bootstrap} berpasangan atas 14 komponen sumber, yaitu persentil ke-2,5 dan ke-97,5 dari selisih $F^{(b)}_{A}-F^{(b)}_{B}$ pada 2.000 sampel ulang sumber. Skor publik resmi menggunakan F1-Macro empat kelas pada sekitar 30\% data uji.
+
+\subsection{Hasil Evaluasi Kuantitatif}
+\textbf{Kinerja Validasi Bersarang}. Tabel~\ref{tab:splits} menyajikan F1-Macro \prisma{} pada setiap pembagian sumber. F1-Macro kelas dikenal stabil pada 0,917--0,932 dengan simpangan baku 0,008. Variasi terbesar terjadi pada skenario Bondol Jawa ditahan (0,730--0,832), karena keberhasilan penolakan sangat bergantung pada sumber Bondol yang masuk ke lipatan evaluasi.
+
+\begin{table*}[t]
+\centering
+\caption{Kinerja F1-Macro \prisma{} per Pembagian Sumber pada Validasi Bersarang}
+\label{tab:splits}
+\footnotesize\setlength{\tabcolsep}{6pt}
+\begin{tabular}{lccccc}\toprule
+Pembagian & Kelas dikenal & Bondol Jawa ditahan & Cendrawasih ditahan & Kutilang ditahan & Proksi \as{open-set} \\\midrule
+\inputrows{tables/prisma_splits.tex}
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\textbf{Perbandingan dengan \as{Baseline}}. Tabel~\ref{tab:baseline} membandingkan komponen \prisma{} dengan alternatif yang diuji pada protokol yang sama untuk setiap pasangan. Pada kepala klasifikasi, regresi logistik mengungguli MLP karena data hanya berasal dari 14 sumber. Penambahan ruang label menaikkan F1-Macro \as{closed-set} dari 0,896 menjadi 0,923, sedangkan fitur BirdSet hanya menambah 0,005 sehingga tidak sebanding dengan biaya model kedua. Pada penolakan, ruang label Perch menaikkan AUROC kebaruan dari 0,836 menjadi 0,964. Pengode alternatif ConvNeXt BirdSet dan BirdNET v2.4 menghasilkan F1 LOCO yang lebih rendah daripada Perch pada protokol yang sama.
+
+\begin{table}[t]
+\centering
+\caption{Perbandingan Komponen \prisma{} dengan \as{Baseline}}
+\label{tab:baseline}
+\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{p{.43\columnwidth}rr}\toprule
+Metode & Skor & Pembanding \\\midrule
+\multicolumn{3}{l}{\textit{F1-Macro closed-set, validasi kelompok sumber}}\\
+MLP pada $\E$ & 0,855 & LR $\E$: 0,893 \\
+LR pada $\E$ + fitur frekuensi & 0,901 & LR $\E$: 0,893 \\
+\textbf{LR pada $H=[\E,\R]$} & \textbf{0,923} & LR $\E$: 0,896 \\
+LR pada $H$ + fitur BirdSet & 0,928 & LR $H$: 0,923 \\\midrule
+\multicolumn{3}{l}{\textit{AUROC kebaruan, LOCO}}\\
+\textbf{kNN pada $\R$} & \textbf{0,964} & kNN $\E$: 0,836 \\\midrule
+\multicolumn{3}{l}{\textit{F1 LOCO, pengode alternatif}}\\
+ConvNeXt BirdSet & 0,789 & Perch: 0,900 \\
+BirdNET v2.4 & 0,695 & Perch: 0,813 \\\midrule
+\multicolumn{3}{l}{\textit{F1-Macro publik}}\\
+kNN pada $\E$ & 0,67902 & -- \\
+kNN pada $\R$ & 0,75469 & -- \\
+\textbf{\prisma{}} & \textbf{0,91429} & -- \\\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Analisis Kinerja per Kelas}. Tabel~\ref{tab:class} menyajikan kinerja \prisma{} per kelas pada skenario kelas dikenal. Bondol Jawa dan Kutilang dikenali hampir sempurna. Cendrawasih memiliki presisi tinggi (0,957), tetapi \as{recall} hanya 0,691, karena sebagian klipnya ditolak sebagai \unk{}. Pola ini merupakan konsekuensi langsung dari koreksi prior dan veto yang dirancang untuk menekan penyerapan suara asing ke Cendrawasih.
+
+\begin{table}[t]
+\centering
+\caption{Kinerja \prisma{} per Kelas pada Skenario Kelas Dikenal}
+\label{tab:class}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrr}\toprule
+Kelas & Presisi & \as{Recall} & F1 & \as{Support} \\\midrule
+\inputrows{tables/prisma_per_class.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Keputusan pada Data Uji}. Keluaran akhir \prisma{} terdiri atas 196 Bondol Jawa, 38 Cendrawasih, 244 Kutilang, dan 336 \unk{} (Gambar~\ref{fig:stages}). Spesies prediksi teratas Perch yang paling sering pada klip \unk{} adalah \as{Lonchura striata} (57), \as{Copsychus malabaricus} (26), \as{Sturnus vulgaris} (18), dan \as{Cacatua galerita} (12), yaitu spesies yang tidak termasuk kelas latih. Gambar~\ref{fig:tsne} memproyeksikan ruang $\R$ dengan t-SNE. Klip latih membentuk klaster per sumber, sedangkan klip \unk{} umumnya menempati wilayah di antara atau di luar klaster latih. Blok \as{L. striata} membentuk satu klaster rapat yang terpisah dari seluruh klaster Bondol Jawa latih dan seluruhnya ditolak sebagai \unk{}.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=.74\textwidth]{prisma_tsne.png}
+\caption{Proyeksi t-SNE ruang $\R$ untuk data latih dan uji (PCA 50 dimensi, \as{perplexity} 30, \as{seed} 42). \textbf{(Kiri)} Data latih diwarnai menurut kelas, data uji abu-abu. \textbf{(Kanan)} Data uji diwarnai menurut keluaran \prisma{}; lingkaran hitam menandai blok 57 klip \as{L. striata}.}
+\label{fig:tsne}
+\end{figure*}
+
+\subsection{Interpretasi Model}
+Bobot regresi logistik pada fitur terstandardisasi memberi gambaran sinyal yang dipakai model (Gambar~\ref{fig:coef}). Total magnitudo bobot pada blok $\R$ sekitar tujuh kali blok $\E$ untuk ketiga kelas (misalnya 12,0 dibanding 1,7 pada Bondol Jawa). Hal ini menunjukkan bahwa keputusan kelas lebih banyak bertumpu pada pola kemiripan terhadap kosakata spesies Perch daripada \as{embedding} akustik mentah, meskipun blok $\R$ juga memiliki dimensi yang lebih banyak. Dimensi $\R$ dengan bobot terbesar untuk Cendrawasih adalah burung Papua dan Australasia, seperti \as{Parotia wahnesi}, \as{Sericulus aureus}, dan \as{Amblyornis macgregoriae}, yang berkerabat dekat dengan cenderawasih. Untuk Kutilang, dimensi \as{Pycnonotus bimaculatus} yang segenus ikut muncul. Sebaliknya, bobot Bondol Jawa tersebar pada spesies yang tidak berkerabat, sejalan dengan temuan bahwa Perch tidak mengenali Bondol Jawa secara langsung. Dengan demikian, $\R$ bekerja sebagai sidik jari kemiripan relatif, bukan sebagai pengenal nama spesies.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=.82\textwidth]{prisma_coef.png}
+\caption{Interpretasi kepala klasifikasi \prisma{}. \textbf{(Kiri)} Jumlah magnitudo bobot pada blok $\E$ dan $\R$ untuk setiap kelas. \textbf{(Kanan)} Tujuh dimensi $\R$ (spesies Perch) dengan bobot positif terbesar untuk Bondol Jawa, Cendrawasih, dan Kutilang. Nama spesies adalah dimensi fitur, bukan prediksi.}
+\label{fig:coef}
+\end{figure*}
+
+\subsection{Studi Ablasi}
+\label{sec:ablation}
+\textbf{Ablasi Komponen}. Untuk mengukur kontribusi setiap komponen, kami menambahkan komponen secara bertahap mulai dari kNN pada \as{embedding} Perch hingga \prisma{} lengkap (Tabel~\ref{tab:ablation} dan Gambar~\ref{fig:ablation}). Kontribusi terbesar berasal dari dua komponen. Pertama, ruang label Perch menaikkan skor publik sebesar 0,076. Kedua, \as{student} dengan veto Cendrawasih menaikkan skor publik sebesar 0,099 dan proksi \as{open-set} sebesar 0,043; ini satu-satunya langkah yang naik jelas pada validasi lokal maupun publik. Tahap pemulihan dan penerimaan berikutnya hanya mengubah 1--3 klip uji dan selisih lokalnya di bawah 0,003. Kenaikan publik tahap-tahap tersebut diperoleh dengan bantuan umpan balik papan peringkat sehingga belum dapat dianggap bukti generalisasi. Pembatasan proksi genus tidak mengubah kedua tolok ukur karena tidak memengaruhi OOF dan seluruh klip yang diubahnya berada pada bagian privat.
+
+\begin{table}[t]
+\centering
+\caption{Studi Ablasi Komponen \prisma{}}
+\label{tab:ablation}
+\footnotesize\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{p{.5\columnwidth}ccc}\toprule
+Konfigurasi & \as{Known} & Proksi & Publik \\\midrule
+kNN pada $\E$ & -- & -- & 0,67902 \\
+kNN pada $\R$ & -- & -- & 0,75469 \\
+LR $H$ + \as{margin} + \as{offset} + proksi genus & -- & -- & 0,75349 \\
+\ + konsistensi tetangga & 0,9230 & 0,7954 & 0,77339 \\
+\ + ambang per kelas & 0,9256 & 0,7817 & 0,77614 \\
+\ + \as{student}: veto Cendrawasih & 0,9263 & 0,8246 & 0,87513 \\
+\ + ambang Bondol 0,05 & 0,9235 & 0,8136 & 0,87729 \\
+\ + pemulihan Cendrawasih & 0,9261 & 0,8139 & 0,90253 \\
+\ + veto seimbang sumber & 0,9260 & 0,8137 & 0,90822 \\
+\ + penerimaan dua pandangan & 0,9263 & 0,8126 & 0,91126 \\\midrule
+\ + \as{seed} U seragam & 0,9263 & 0,8124 & 0,91429 \\\midrule
+\textbf{\prisma{}} (+ pembatasan proksi) & \textbf{0,9263} & \textbf{0,8124} & \textbf{0,91429} \\\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=.78\textwidth]{prisma_ablation.png}
+\caption{Visualisasi ablasi kumulatif \prisma{}. Garis merah adalah F1-Macro publik, sedangkan garis biru dan hijau adalah F1-Macro kelas dikenal dan proksi \as{open-set} pada validasi bersarang (tersedia mulai konfigurasi dengan konsistensi tetangga).}
+\label{fig:ablation}
+\end{figure*}
+
+\textbf{Sensitivitas Pra-pemrosesan}. Temuan EDA memunculkan beberapa hipotesis prapemrosesan, yaitu membuang \as{window} senyap, memilih \as{window} teraktif, dan menekan \as{rumble} frekuensi rendah dengan \as{high-pass filter} 400~Hz (Gambar~\ref{fig:highpass}). Seluruh varian diuji pada protokol bersarang yang sama dengan kontrol, dengan interval keyakinan \as{bootstrap} 14 sumber (Tabel~\ref{tab:prepo}). Pembuangan \as{window} senyap menurunkan F1-Macro kelas dikenal, dan pemilihan satu \as{window} teraktif menurunkan proksi \as{open-set}. Pemeriksaan sampel menunjukkan bahwa \as{window} yang dibuang masih berisi panggilan jelas; pada granularitas lima detik hampir tidak ada \as{window} yang benar-benar senyap. \as{High-pass filter} dan rerata view asli dengan view \as{high-pass} menaikkan proksi \as{open-set} secara lokal. Namun, ketika diterapkan pada \prisma{} lengkap, skor publik turun dari 0,91429 menjadi 0,88045 untuk rerata dua view dan 0,87404 untuk \as{high-pass} saja. Ambang dan \as{offset} \prisma{} dikalibrasi pada fitur asli sehingga tidak berpindah ke representasi yang berubah. Karena itu, \prisma{} mempertahankan pra-pemrosesan dasar.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=.7\textwidth]{r23_highpass.pdf}
+\caption{Klip yang didominasi \as{rumble} frekuensi rendah untuk setiap kelas dan data uji, sebelum (atas) dan sesudah (bawah) \as{high-pass filter} 400~Hz. Energi di bawah 400~Hz turun dari 0,09--0,40 menjadi paling banyak 0,008, sedangkan pita 1--8~kHz tempat panggilan burung berada tidak berubah.}
+\label{fig:highpass}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\caption{Sensitivitas Pra-pemrosesan pada Validasi Bersarang. $\Delta$ adalah selisih berpasangan terhadap kontrol dengan interval keyakinan 95\% \as{bootstrap} 14 sumber.}
+\label{tab:prepo}
+\footnotesize\setlength{\tabcolsep}{5pt}
+\begin{tabular}{lrlrl}\toprule
+Varian & \as{Known} & $\Delta$ \as{known} [CI] & Proksi & $\Delta$ proksi [CI] \\\midrule
+\inputrows{tables/r23_prepo.tex}
+\bottomrule\end{tabular}
+\end{table*}
+
+\subsection{Analisis Galat}
+\label{sec:error}
+\textbf{Matriks Konfusi dan Pola Kesalahan}. Gambar~\ref{fig:confusion} menyajikan matriks konfusi \prisma{} dari seluruh prediksi validasi bersarang. Pada skenario kelas dikenal, Kutilang dikenali sepenuhnya dan Bondol Jawa 96\%. Kesalahan utama adalah 22\% Cendrawasih yang ditolak sebagai \unk{}. Pada skenario LOCO, spesies tertahan paling sering diserap ke kelas yang mirip secara akustik: 26\% Bondol Jawa tertahan diterima sebagai Kutilang, dan 25\% Kutilang tertahan diterima sebagai Bondol Jawa. Sebaliknya, saat Cendrawasih ditahan, 81\% berhasil ditolak, tetapi 11\% Bondol Jawa asli ikut ditolak.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=.9\textwidth]{prisma_confusion.png}
+\caption{Matriks konfusi \prisma{} pada validasi bersarang, digabung atas tiga pembagian sumber. Persentase dinormalisasi per baris dan angka dalam kurung adalah jumlah prediksi. B = Bondol Jawa, C = Cendrawasih, K = Kutilang, U = \unk{}. Pada skenario LOCO, spesies tertahan diberi label U.}
+\label{fig:confusion}
+\end{figure*}
+
+\textbf{Analisis per Sumber}. Gambar~\ref{fig:sources} menunjukkan bahwa rerata kelas menyembunyikan kegagalan pada sumber tertentu. Sumber Cendrawasih C1 (16 klip) hanya dikenali 10\% dan C4 (3 klip) tidak dikenali sama sekali; sebagian besar klipnya ditolak sebagai \unk{}. Sumber Bondol Jawa B2 dikenali 64\%, sedangkan B1 paling sulit ditolak saat Bondol Jawa ditahan (41\%). Dengan hanya empat sumber Cendrawasih, keberhasilan kelas ini sangat bergantung pada kemiripan sumber uji dengan salah satu sumber latih.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{prisma_sources.png}
+\caption{\as{Recall} \prisma{} pada 14 komponen sumber. Garis biru mengukur pengenalan kelas sebenarnya pada skenario kelas dikenal; garis jingga mengukur penolakan sebagai U ketika kelas sumber tersebut ditahan. $n$ adalah jumlah klip unik per sumber.}
+\label{fig:sources}
+\end{figure}
+
+\textbf{Analisis Kasus Gagal}. Kegagalan \prisma{} bersumber dari tiga faktor utama. \textbf{Pertama}, pergeseran tingkat sumber: sumber asli yang jauh dari sumber latih lain ditolak, sedangkan spesies asing yang dekat secara akustik justru diterima. Hal ini terlihat pada pertukaran Bondol Jawa--Kutilang saat LOCO. \textbf{Kedua}, kelangkaan Cendrawasih: dengan empat sumber, interval keyakinan F1 kelas ini mencapai [0,15; 0,95] sehingga perbaikan di bawah 0,01 tidak dapat dibedakan secara lokal. \textbf{Ketiga}, ketidakpastian taksonomi pada blok 57 klip uji dari satu sumber yang dinamai \as{L. striata} oleh Perch. Skor ekor LOGO blok ini (median 0,058) hampir sama dengan sumber Bondol Jawa asli yang paling jauh (median 0,062) sehingga jarak $\R$ saja tidak dapat memutuskan. Namun, tiga bukti lain condong ke \unk{}. (1) Perch tidak pernah memberi prediksi teratas \as{L. striata} pada 1.124 klip latih Bondol Jawa; satu-satunya spesies \as{Lonchura} yang muncul adalah \as{L. punctulata}. (2) Dua pengode independen juga menamai blok ini \as{L. striata}, yaitu BirdSet pada 47 dari 57 klip dan BirdNET pada 12 dari 12 klip sampel. (3) Di ruang \as{embedding}, kemiripan tetangga blok ke sumber Bondol latih hanya 0,29--0,37, lebih rendah daripada sumber Bondol asli yang paling berbeda (0,44) dan setara jarak lintas spesies. Karena itu, \prisma{} menolak blok ini melalui pembatasan proksi genus (Subbab~\ref{sec:proxylimit}). Keputusan ini tidak tercermin pada skor publik: konfigurasi dengan proksi genus penuh memperoleh skor publik yang sama (0,91429), dan peluang 62 klip yang berbeda di antara keduanya seluruhnya jatuh di privat secara acak hanya $0{,}7^{62}\approx2{,}5\times10^{-10}$. Simulasi dengan asumsi komposisi privat menunjukkan dampak sekitar $\pm0{,}08$ F1-Macro privat, bergantung pada label asli blok tersebut.
+
+\section{Kesimpulan}
+Penelitian ini telah berhasil mengembangkan \prisma{}, sebuah kerangka kerja klasifikasi suara burung \as{open-set} yang memisahkan keputusan identitas kelas dari keputusan penolakan. Representasi \as{Perch-label} yang menggabungkan \as{embedding} dan ruang logit 9.706 spesies burung Perch 2.0 terbukti efektif sebagai fitur klasifikasi sekaligus ruang jarak kebaruan, terutama ketika sumber latih sangat terbatas. Analisis bobot menunjukkan bahwa model memanfaatkan pola kemiripan relatif terhadap spesies berkerabat, misalnya burung Papua untuk Cendrawasih. Penolakan berbasis \as{margin} terhadap ekor jarak LOGO memungkinkan sistem menolak spesies asing tanpa satu pun contoh latih \unk{}, sedangkan pembatasan proksi genus mencegah spesies segenus yang tidak pernah terlihat di data latih diterima sebagai Bondol Jawa.
+
+\as{Self-training} bertahap dengan veto Cendrawasih memberikan peningkatan terbesar pada validasi lokal maupun skor publik, sedangkan tahap pemulihan dan penerimaan berikutnya memperhalus keputusan pada sedikit klip. Evaluasi melalui validasi bersarang berbasis sumber menghasilkan F1-Macro 0,926 pada kelas dikenal dan 0,812 pada proksi \as{open-set}, dengan skor publik 0,91429. Analisis EDA dan uji sensitivitas juga menunjukkan bahwa reduksi derau, pembuangan \as{window} senyap, dan \as{high-pass filter} tidak memperbaiki kinerja, sehingga pra-pemrosesan minimal yang mengikuti format masukan Perch merupakan pilihan yang paling stabil.
+
+\textbf{Saran Pengembangan}. Pembatas utama \prisma{} adalah keragaman sumber, bukan kapasitas model. Arah pengembangan yang paling krusial adalah penambahan rekaman berlabel dari sumber independen, terutama untuk Cendrawasih. Penelitian lanjutan juga dapat mengeksplorasi kalibrasi ulang ambang dan \as{offset} secara otomatis ketika representasi berubah, sehingga perbaikan pra-pemrosesan dapat dimanfaatkan tanpa merusak keputusan penolakan. Selain itu, validasi pada data berlabel independen atau skor privat diperlukan untuk memastikan bahwa tahap \as{self-training} yang kecil benar-benar bergeneralisasi.
+
+\section*{Ucapan Terima Kasih}
+Penulis mengucapkan terima kasih kepada penyelenggara NPC DSC 2026 atas penyediaan dataset dan platform kompetisi yang menjadi landasan penelitian ini.
+
+\begin{thebibliography}{00}
+\bibitem{ghani} B. Ghani, T. Denton, S. Kahl, dan H. Klinck, ``Global birdsong embeddings enable superior transfer learning for bioacoustic classification,'' \as{Scientific Reports}, vol. 13, art. 22876, 2023, doi: 10.1038/s41598-023-49989-z.
+\bibitem{perch2} B. van Merri\"enboer, V. Dumoulin, J. Hamer, L. Harrell, A. Burns, dan T. Denton, ``Perch 2.0: The Bittern Lesson for Bioacoustics,'' arXiv:2508.04665v2, 2026. [Daring]. Tersedia: \url{https://arxiv.org/abs/2508.04665v2}.
+\bibitem{scheirer} W. J. Scheirer, A. de Rezende Rocha, A. Sapkota, dan T. E. Boult, ``Toward Open Set Recognition,'' \as{IEEE Transactions on Pattern Analysis and Machine Intelligence}, vol. 35, no. 7, hlm. 1757--1772, 2013, doi: 10.1109/TPAMI.2012.256.
+\bibitem{sun} Y. Sun, Y. Ming, X. Zhu, dan Y. Li, ``Out-of-Distribution Detection with Deep Nearest Neighbors,'' dalam \as{Proceedings of the 39th International Conference on Machine Learning}, PMLR, vol. 162, hlm. 20827--20840, 2022.
+\bibitem{angelopoulos} A. N. Angelopoulos dan S. Bates, ``A Gentle Introduction to Conformal Prediction and Distribution-Free Uncertainty Quantification,'' arXiv:2107.07511v6, 2022. [Daring]. Tersedia: \url{https://arxiv.org/abs/2107.07511v6}.
+\bibitem{zhou} D. Zhou, O. Bousquet, T. N. Lal, J. Weston, dan B. Sch\"olkopf, ``Learning with Local and Global Consistency,'' dalam \as{Advances in Neural Information Processing Systems}, vol. 16, hlm. 321--328, 2003.
+\bibitem{arazo} E. Arazo, D. Ortego, P. Albert, N. E. O'Connor, dan K. McGuinness, ``Pseudo-Labeling and Confirmation Bias in Deep Semi-Supervised Learning,'' dalam \as{International Joint Conference on Neural Networks}, hlm. 1--8, 2020, doi: 10.1109/IJCNN48605.2020.9207304.
+\bibitem{varma} S. Varma dan R. Simon, ``Bias in error estimation when using cross-validation for model selection,'' \as{BMC Bioinformatics}, vol. 7, art. 91, 2006, doi: 10.1186/1471-2105-7-91.
+\bibitem{cawley} G. C. Cawley dan N. L. C. Talbot, ``On Over-fitting in Model Selection and Subsequent Selection Bias in Performance Evaluation,'' \as{Journal of Machine Learning Research}, vol. 11, no. 70, hlm. 2079--2107, 2010.
+\bibitem{tensorflow} M. Abadi dkk., ``TensorFlow: A System for Large-Scale Machine Learning,'' dalam \as{12th USENIX Symposium on Operating Systems Design and Implementation}, hlm. 265--283, 2016.
+\bibitem{sklearn} F. Pedregosa dkk., ``Scikit-learn: Machine Learning in Python,'' \as{Journal of Machine Learning Research}, vol. 12, no. 85, hlm. 2825--2830, 2011.
+\bibitem{ravfogel} S. Ravfogel, Y. Elazar, H. Gonen, M. Twiton, dan Y. Goldberg, ``Null It Out: Guarding Protected Attributes by Iterative Nullspace Projection,'' dalam \as{Proceedings of the 58th Annual Meeting of the Association for Computational Linguistics}, hlm. 7237--7256, 2020, doi: 10.18653/v1/2020.acl-main.647.
+\bibitem{sainburg} T. Sainburg, M. Thielk, dan T. Q. Gentner, ``Finding, visualizing, and quantifying latent structure across diverse animal vocal repertoires,'' \as{PLOS Computational Biology}, vol. 16, no. 10, art. e1008228, 2020, doi: 10.1371/journal.pcbi.1008228.
+\end{thebibliography}
+
+\end{document}

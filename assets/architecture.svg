@@ -1,0 +1,217 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 620" width="1280" height="620">
+  <defs>
+    <linearGradient id="title-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1d4ed8"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <filter id="title-shadow" x="-10%" y="-30%" width="120%" height="180%">
+      <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#2563eb" flood-opacity="0.25"/>
+    </filter>
+    <filter id="card-shadow" x="-6%" y="-6%" width="112%" height="118%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="2.5" flood-color="#0f172a" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arrow-dark" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#0f172a"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arrow-emerald" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#059669"/>
+    </marker>
+    <style>
+      .sans { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+      .mono { font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    </style>
+  </defs>
+
+  <!-- Canvas -->
+  <rect x="0.75" y="0.75" width="1278.5" height="618.5" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <rect x="380" y="18" width="520" height="38" rx="19" fill="url(#title-grad)" filter="url(#title-shadow)"/>
+  <text x="640" y="43" class="sans" font-size="17" font-weight="700" fill="#ffffff" text-anchor="middle">PRISMA — Open-Set Bird Audio Classification</text>
+  <text x="640" y="74" class="sans" font-size="11.5" font-weight="500" fill="#475569" text-anchor="middle">NPC DSC 2026 (Schematics ITS) · Frozen Perch 2.0 + Margin Abstention + Iterative Self-Training · Team IndomaretLabtekV</text>
+
+  <!-- Legend -->
+  <rect x="944" y="20" width="308" height="30" rx="7" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+  <line x1="958" y1="35" x2="982" y2="35" stroke="#0f172a" stroke-width="1.8" marker-end="url(#arrow-dark)"/>
+  <text x="990" y="39" class="sans" font-size="10" font-weight="600" fill="#334155">Pipeline Flow</text>
+  <line x1="1082" y1="35" x2="1106" y2="35" stroke="#2563eb" stroke-width="1.6" stroke-dasharray="4,3" marker-end="url(#arrow-blue)"/>
+  <text x="1114" y="39" class="sans" font-size="10" font-weight="600" fill="#334155">Distance / LOGO Ref</text>
+
+  <!-- ==================== STAGE 1: AUDIO FRONT-END ==================== -->
+  <rect x="28" y="96" width="248" height="386" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <rect x="28" y="96" width="248" height="32" rx="10" fill="#e2e8f0"/>
+  <rect x="28" y="116" width="248" height="12" fill="#e2e8f0"/>
+  <text x="152" y="117" class="sans" font-size="12" font-weight="700" fill="#1e293b" text-anchor="middle">1. Audio Front-End</text>
+
+  <!-- Card 1A: Input Data -->
+  <rect x="44" y="146" width="216" height="90" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" filter="url(#card-shadow)"/>
+  <text x="152" y="166" class="sans" font-size="12" font-weight="700" fill="#0f172a" text-anchor="middle">Official FLAC Recordings</text>
+  <text x="152" y="185" class="sans" font-size="10.5" fill="#475569" text-anchor="middle">Train: 1,826 clips · 3 species</text>
+  <text x="152" y="201" class="sans" font-size="10.5" fill="#475569" text-anchor="middle">14 independent source components</text>
+  <text x="152" y="220" class="sans" font-size="10.5" font-weight="600" fill="#2563eb" text-anchor="middle">Test: 814 unlabeled clips (+ Unknown)</text>
+
+  <!-- Arrow 1A -> 1B -->
+  <line x1="152" y1="236" x2="152" y2="262" stroke="#0f172a" stroke-width="1.8" marker-end="url(#arrow-dark)"/>
+
+  <!-- Card 1B: Resampling & Windowing -->
+  <rect x="44" y="266" width="216" height="92" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" filter="url(#card-shadow)"/>
+  <text x="152" y="286" class="sans" font-size="12" font-weight="700" fill="#0f172a" text-anchor="middle">Resample &amp; Sliding Windows</text>
+  <text x="152" y="305" class="sans" font-size="10.5" fill="#475569" text-anchor="middle">Stereo 48 kHz → Mono 32 kHz</text>
+  <text x="152" y="321" class="sans" font-size="10.5" fill="#475569" text-anchor="middle">5.0 s windows · 2.5 s hop (+ tail window)</text>
+  <text x="152" y="340" class="mono" font-size="10" fill="#64748b" text-anchor="middle">2–5 windows/clip · 9,284 total</text>
+
+  <!-- Arrow 1B -> 1C -->
+  <line x1="152" y1="358" x2="152" y2="384" stroke="#0f172a" stroke-width="1.8" marker-end="url(#arrow-dark)"/>
+
+  <!-- Card 1C: Normalization -->
+  <rect x="44" y="388" width="216" height="76" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" filter="url(#card-shadow)"/>
+  <text x="152" y="408" class="sans" font-size="12" font-weight="700" fill="#0f172a" text-anchor="middle">Minimal Normalization</text>
+  <text x="152" y="427" class="sans" font-size="10.5" fill="#475569" text-anchor="middle">Per-window DC removal · peak 0.25</text>
+  <text x="152" y="445" class="sans" font-size="10" fill="#64748b" text-anchor="middle">No denoising, cropping, or high-pass</text>
+
+  <!-- Arrow Stage 1 -> Stage 2 -->
+  <line x1="276" y1="288" x2="306" y2="288" stroke="#0f172a" stroke-width="2" marker-end="url(#arrow-dark)"/>
+
+  <!-- ==================== STAGE 2: PERCH-LABEL REPRESENTATION ==================== -->
+  <rect x="312" y="96" width="336" height="386" rx="10" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2"/>
+  <rect x="312" y="96" width="336" height="32" rx="10" fill="#dbeafe"/>
+  <rect x="312" y="116" width="336" height="12" fill="#dbeafe"/>
+  <text x="480" y="117" class="sans" font-size="12" font-weight="700" fill="#1e3a8a" text-anchor="middle">2. Perch-Label Representation (Frozen)</text>
+
+  <!-- Card 2A: Perch 2.0 Encoder -->
+  <rect x="330" y="146" width="300" height="76" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.2" filter="url(#card-shadow)"/>
+  <text x="480" y="168" class="sans" font-size="13" font-weight="700" fill="#1d4ed8" text-anchor="middle">Google Perch 2.0 (Frozen CPU)</text>
+  <text x="480" y="187" class="mono" font-size="9.8" fill="#475569" text-anchor="middle">perch_v2_cpu/1 · no fine-tuning</text>
+  <text x="480" y="205" class="sans" font-size="10.5" fill="#64748b" text-anchor="middle">1,536-D embedding + 14,795 multi-taxon logits</text>
+
+  <!-- Split arrows from 2A -->
+  <path d="M 420 222 L 420 250" stroke="#0f172a" stroke-width="1.6" marker-end="url(#arrow-dark)"/>
+  <path d="M 540 222 L 540 250" stroke="#0f172a" stroke-width="1.6" marker-end="url(#arrow-dark)"/>
+
+  <!-- Card 2B: Embedding Branch E -->
+  <rect x="330" y="254" width="142" height="106" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1" filter="url(#card-shadow)"/>
+  <text x="401" y="275" class="sans" font-size="11.5" font-weight="700" fill="#0f172a" text-anchor="middle">Acoustic Block E</text>
+  <text x="401" y="294" class="sans" font-size="10.2" fill="#475569" text-anchor="middle">Mean across windows</text>
+  <text x="401" y="310" class="sans" font-size="10.2" fill="#475569" text-anchor="middle">L2-normalized</text>
+  <rect x="355" y="324" width="92" height="22" rx="5" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="401" y="339" class="mono" font-size="10" font-weight="600" fill="#1d4ed8" text-anchor="middle">E ∈ ℝ^1,536</text>
+
+  <!-- Card 2C: Bird Logits Branch R -->
+  <rect x="488" y="254" width="142" height="106" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1" filter="url(#card-shadow)"/>
+  <text x="559" y="275" class="sans" font-size="11.5" font-weight="700" fill="#0f172a" text-anchor="middle">Label Space R</text>
+  <text x="559" y="294" class="sans" font-size="10.2" fill="#475569" text-anchor="middle">9,706 eBird species</text>
+  <text x="559" y="310" class="sans" font-size="10.2" fill="#475569" text-anchor="middle">Max · centered · L2</text>
+  <rect x="510" y="324" width="98" height="22" rx="5" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="559" y="339" class="mono" font-size="10" font-weight="600" fill="#1d4ed8" text-anchor="middle">R ∈ ℝ^9,706</text>
+
+  <!-- Merge arrows into 2D -->
+  <path d="M 401 360 L 401 378 L 460 378 L 460 392" fill="none" stroke="#0f172a" stroke-width="1.6" marker-end="url(#arrow-dark)"/>
+  <path d="M 559 360 L 559 378 L 500 378 L 500 392" fill="none" stroke="#0f172a" stroke-width="1.6" marker-end="url(#arrow-dark)"/>
+
+  <!-- Card 2D: Combined H -->
+  <rect x="330" y="396" width="300" height="68" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.4" filter="url(#card-shadow)"/>
+  <text x="480" y="418" class="sans" font-size="12" font-weight="700" fill="#0f172a" text-anchor="middle">Joint Clip Representation H = [E, R]</text>
+  <text x="480" y="436" class="mono" font-size="10" fill="#1d4ed8" text-anchor="middle">11,242-D standardized features (seed 42)</text>
+  <text x="480" y="453" class="sans" font-size="9.8" fill="#64748b" text-anchor="middle">H drives classifiers · R drives novelty &amp; test kNN</text>
+
+  <!-- Dashed arrow from R to Stage 3 novelty/kNN -->
+  <path d="M 630 306 L 664 306 L 664 252 L 692 252" fill="none" stroke="#2563eb" stroke-width="1.6" stroke-dasharray="4,3" marker-end="url(#arrow-blue)"/>
+  <!-- Solid arrow from H to Stage 3 classifier -->
+  <path d="M 630 430 L 672 430 L 672 178 L 692 178" fill="none" stroke="#0f172a" stroke-width="1.8" marker-end="url(#arrow-dark)"/>
+
+  <!-- ==================== STAGE 3: OPEN-SET DECISION & SELF-TRAINING ==================== -->
+  <rect x="698" y="96" width="554" height="386" rx="10" fill="#f0fdf4" stroke="#86efac" stroke-width="1.2"/>
+  <rect x="698" y="96" width="554" height="32" rx="10" fill="#dcfce7"/>
+  <rect x="698" y="116" width="554" height="12" fill="#dcfce7"/>
+  <text x="975" y="117" class="sans" font-size="12" font-weight="700" fill="#14532d" text-anchor="middle">3. Open-Set Abstention, Graph Consistency &amp; Iterative Self-Training</text>
+
+  <!-- Row 1 Left: Classifier Head -->
+  <rect x="716" y="144" width="246" height="72" rx="8" fill="#ffffff" stroke="#86efac" stroke-width="1.1" filter="url(#card-shadow)"/>
+  <text x="839" y="164" class="sans" font-size="11.5" font-weight="700" fill="#0f172a" text-anchor="middle">Balanced Logistic Head</text>
+  <text x="839" y="182" class="sans" font-size="10.2" fill="#475569" text-anchor="middle">L2 reg C = 0.003 · balanced class weights</text>
+  <text x="839" y="199" class="sans" font-size="10.2" fill="#475569" text-anchor="middle">Cendrawasih prior offset β = −3.25</text>
+
+  <!-- Arrow Row 1 Left -> Row 2 Left -->
+  <line x1="839" y1="216" x2="839" y2="238" stroke="#0f172a" stroke-width="1.6" marker-end="url(#arrow-dark)"/>
+
+  <!-- Row 2 Left: Margin Abstention -->
+  <rect x="716" y="242" width="246" height="84" rx="8" fill="#ffffff" stroke="#86efac" stroke-width="1.1" filter="url(#card-shadow)"/>
+  <text x="839" y="262" class="sans" font-size="11.5" font-weight="700" fill="#0f172a" text-anchor="middle">LOGO Margin Abstention</text>
+  <text x="839" y="280" class="sans" font-size="10.2" fill="#475569" text-anchor="middle">kNN-3 cosine distance d_R vs LOGO tail</text>
+  <text x="839" y="297" class="mono" font-size="9.8" fill="#047857" text-anchor="middle">m(x) = p_R(x) − α_c &lt; 0 ⇒ Unknown</text>
+  <text x="839" y="314" class="sans" font-size="9.8" fill="#64748b" text-anchor="middle">α = (0.05 B, 0.05 C, 0.025 K) + Lonchura proxy</text>
+
+  <!-- Arrow Row 2 Left -> Row 3 Left -->
+  <line x1="839" y1="326" x2="839" y2="348" stroke="#0f172a" stroke-width="1.6" marker-end="url(#arrow-dark)"/>
+
+  <!-- Row 3 Left: Neighbor Consistency -> Teacher T -->
+  <rect x="716" y="352" width="246" height="66" rx="8" fill="#ffffff" stroke="#86efac" stroke-width="1.1" filter="url(#card-shadow)"/>
+  <text x="839" y="372" class="sans" font-size="11.5" font-weight="700" fill="#0f172a" text-anchor="middle">Test kNN-5 Consistency → Teacher T</text>
+  <text x="839" y="390" class="sans" font-size="10.2" fill="#475569" text-anchor="middle">Synchronous majority vote inside radius τ</text>
+  <text x="839" y="406" class="mono" font-size="9.8" fill="#64748b" text-anchor="middle">τ = q95 cross-source NN ≈ 0.131 (54 clips)</text>
+
+  <!-- Arrow Teacher T -> Self-Training Box -->
+  <path d="M 962 385 L 982 385 L 982 232 L 994 232" fill="none" stroke="#059669" stroke-width="1.8" marker-end="url(#arrow-emerald)"/>
+
+  <!-- Right Column: 6-Stage Selective Self-Training -->
+  <rect x="998" y="144" width="236" height="236" rx="8" fill="#ffffff" stroke="#10b981" stroke-width="1.3" filter="url(#card-shadow)"/>
+  <text x="1116" y="165" class="sans" font-size="11.5" font-weight="700" fill="#065f46" text-anchor="middle">6-Stage Selective Updates</text>
+  <text x="1116" y="182" class="sans" font-size="9.8" fill="#64748b" text-anchor="middle">High-conf seeds: 102 Unknown + 186 Known</text>
+
+  <line x1="1012" y1="192" x2="1220" y2="192" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="1014" y="211" class="sans" font-size="10.2" fill="#1e293b"><tspan font-weight="700" fill="#059669">1.</tspan> Cendrawasih veto (Q / parrot)  <tspan class="mono" fill="#64748b">Δ21</tspan></text>
+  <text x="1014" y="233" class="sans" font-size="10.2" fill="#1e293b"><tspan font-weight="700" fill="#059669">2.</tspan> Cendrawasih tie recovery (d_R) <tspan class="mono" fill="#64748b">Δ3</tspan></text>
+  <text x="1014" y="255" class="sans" font-size="10.2" fill="#1e293b"><tspan font-weight="700" fill="#059669">3.</tspan> Source-balanced student Q_s    <tspan class="mono" fill="#64748b">Δ3</tspan></text>
+  <text x="1014" y="277" class="sans" font-size="10.2" fill="#1e293b"><tspan font-weight="700" fill="#059669">4.</tspan> Dual-view R &amp; E consensus f_E  <tspan class="mono" fill="#64748b">Δ1</tspan></text>
+  <text x="1014" y="299" class="sans" font-size="10.2" fill="#1e293b"><tspan font-weight="700" fill="#059669">5.</tspan> Uniform Unknown seed student   <tspan class="mono" fill="#64748b">Δ1</tspan></text>
+  <line x1="1012" y1="312" x2="1220" y2="312" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="1014" y="331" class="sans" font-size="10.2" font-weight="600" fill="#0f172a"><tspan font-weight="700" fill="#2563eb">6.</tspan> Restricted genus proxy</text>
+  <text x="1026" y="347" class="sans" font-size="9.8" fill="#475569">Reject unseen L. striata → U  <tspan class="mono" fill="#2563eb">Δ56</tspan></text>
+  <text x="1014" y="368" class="sans" font-size="9.5" fill="#64748b">Students Q, Q_s, Q_u act only via gated rules</text>
+
+  <!-- Arrow Self-Training -> Final Output -->
+  <line x1="1116" y1="380" x2="1116" y2="402" stroke="#059669" stroke-width="1.8" marker-end="url(#arrow-emerald)"/>
+
+  <!-- Final Output Bar -->
+  <rect x="716" y="426" width="518" height="42" rx="8" fill="#0f172a" filter="url(#card-shadow)"/>
+  <text x="734" y="451" class="sans" font-size="11.5" font-weight="700" fill="#ffffff">Final Test Output (814 clips):</text>
+  <rect x="916" y="435" width="76" height="24" rx="5" fill="#1d4ed8"/>
+  <text x="954" y="451" class="sans" font-size="10.2" font-weight="600" fill="#ffffff" text-anchor="middle">Bondol 196</text>
+  <rect x="998" y="435" width="66" height="24" rx="5" fill="#dc2626"/>
+  <text x="1031" y="451" class="sans" font-size="10.2" font-weight="600" fill="#ffffff" text-anchor="middle">Cend 38</text>
+  <rect x="1070" y="435" width="76" height="24" rx="5" fill="#059669"/>
+  <text x="1108" y="451" class="sans" font-size="10.2" font-weight="600" fill="#ffffff" text-anchor="middle">Kutilang 244</text>
+  <rect x="1152" y="435" width="72" height="24" rx="5" fill="#475569"/>
+  <text x="1188" y="451" class="sans" font-size="10.2" font-weight="600" fill="#ffffff" text-anchor="middle">Unk 336</text>
+
+  <!-- ==================== BOTTOM STRIP: VALIDATION & BENCHMARK ==================== -->
+  <rect x="28" y="502" width="1224" height="92" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="48" y="527" class="sans" font-size="12" font-weight="700" fill="#0f172a">Source-Grouped Nested Validation &amp; Competition Results</text>
+  <text x="48" y="547" class="sans" font-size="10.8" fill="#475569">4-fold × 3 seeds across 14 source components (48 Known + LOCO contexts); inner CV refits C_LR, β, LOGO distances, τ, seeds, and students without evaluation labels.</text>
+  <text x="48" y="567" class="sans" font-size="10.5" fill="#64748b">Hardware: CPU only (Kaggle Python 3.13, TensorFlow 2.20, scikit-learn 1.6.1) · ~1 min with cached Perch features · Deterministic seed 42.</text>
+
+  <!-- Metric Pills -->
+  <rect x="790" y="514" width="104" height="68" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="842" y="534" class="sans" font-size="9.5" font-weight="600" fill="#64748b" text-anchor="middle">NESTED KNOWN</text>
+  <text x="842" y="558" class="sans" font-size="16" font-weight="700" fill="#0f172a" text-anchor="middle">0.9263</text>
+  <text x="842" y="573" class="sans" font-size="9" fill="#64748b" text-anchor="middle">± 0.0078 SD</text>
+
+  <rect x="904" y="514" width="104" height="68" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="956" y="534" class="sans" font-size="9.5" font-weight="600" fill="#64748b" text-anchor="middle">OPEN-SET PROXY</text>
+  <text x="956" y="558" class="sans" font-size="16" font-weight="700" fill="#0f172a" text-anchor="middle">0.8124</text>
+  <text x="956" y="573" class="sans" font-size="9" fill="#64748b" text-anchor="middle">± 0.0178 SD</text>
+
+  <rect x="1018" y="514" width="104" height="68" rx="8" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="1070" y="534" class="sans" font-size="9.5" font-weight="600" fill="#1d4ed8" text-anchor="middle">PUBLIC LB</text>
+  <text x="1070" y="558" class="sans" font-size="16" font-weight="700" fill="#1d4ed8" text-anchor="middle">0.91429</text>
+  <text x="1070" y="573" class="sans" font-size="9" fill="#3b82f6" text-anchor="middle">4-class Macro F1</text>
+
+  <rect x="1132" y="514" width="104" height="68" rx="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="1184" y="534" class="sans" font-size="9.5" font-weight="600" fill="#334155" text-anchor="middle">PRIVATE LB</text>
+  <text x="1184" y="558" class="sans" font-size="16" font-weight="700" fill="#0f172a" text-anchor="middle">0.71164</text>
+  <text x="1184" y="573" class="sans" font-size="9" fill="#64748b" text-anchor="middle">Final evaluation</text>
+</svg>
